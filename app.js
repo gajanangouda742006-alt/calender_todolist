@@ -1577,8 +1577,8 @@ function openEntryModal(type = 'event') {
     const appRoot = document.getElementById('app');
     if (appRoot) appRoot.scrollTop = previousPageScrollTop;
     const backdrop = document.querySelector('.entry-modal-backdrop');
-    const modal = backdrop?.querySelector('.entry-modal');
-    if (modal) modal.scrollTop = 0;
+    const formScroll = backdrop?.querySelector('.entry-modal-scroll');
+    if (formScroll) formScroll.scrollTop = 0;
   });
 }
 
@@ -1794,13 +1794,14 @@ function renderEntryModal() {
 
   return `
     <div class="entry-modal-backdrop visible">
-      <div class="entry-modal">
+      <div class="entry-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title">
         <div class="entry-modal-header">
-          <h3>${modalTitle}</h3>
-          <button class="entry-close" type="button" data-action="close-entry-modal">✕</button>
+          <h3 id="entry-modal-title">${modalTitle}</h3>
+          <button class="entry-close" type="button" data-action="close-entry-modal" aria-label="Close form">✕</button>
         </div>
 
-        <div class="entry-form">
+        <div class="entry-modal-scroll">
+          <div class="entry-form">
 
           <!-- 1. STRICTLY NOTE FORM (Only Title & Description) -->
           ${draft.type === 'note' ? `
@@ -1838,13 +1839,6 @@ function renderEntryModal() {
                 </select>
               </label>
             </div>
-            <label class="entry-field">
-              <span>Repeat</span>
-              <select data-entry-field="repeat">
-                <option value="none" ${draft.repeat !== 'daily' ? 'selected' : ''}>Does not repeat</option>
-                <option value="daily" ${draft.repeat === 'daily' ? 'selected' : ''}>Every day</option>
-              </select>
-            </label>
             <label class="entry-field">
               <span>Repeat</span>
               <select data-entry-field="repeat">
@@ -1968,10 +1962,12 @@ function renderEntryModal() {
             </label>
           ` : ''}
 
-          <div class="entry-form-actions">
-            <button class="secondary-btn" type="button" data-action="close-entry-modal">Cancel</button>
-            <button class="primary-btn compact-btn" type="button" data-action="save-entry">${draft.type === 'task' ? 'Add Task' : 'Save'}</button>
           </div>
+        </div>
+
+        <div class="entry-form-actions">
+          <button class="secondary-btn" type="button" data-action="close-entry-modal">Cancel</button>
+          <button class="primary-btn compact-btn" type="button" data-action="save-entry">${draft.type === 'task' ? 'Add Task' : 'Save'}</button>
         </div>
       </div>
     </div>
@@ -3833,18 +3829,19 @@ if (!window.__daysyncEntryFieldScrollBound) {
     const field = event.target.closest('.entry-modal [data-entry-field]');
     if (!field) return;
     const modal = field.closest('.entry-modal');
-    if (!modal) return;
+    const formScroll = modal?.querySelector('.entry-modal-scroll') || modal;
+    if (!modal || !formScroll) return;
     window.setTimeout(() => {
-      if (!field.isConnected || !modal.isConnected) return;
+      if (!field.isConnected || !formScroll.isConnected) return;
       const fieldRect = field.getBoundingClientRect();
-      const modalRect = modal.getBoundingClientRect();
+      const scrollRect = formScroll.getBoundingClientRect();
       const keyboardInset = Math.max(0, window.innerHeight - (window.visualViewport?.height || window.innerHeight));
-      const visibleBottom = Math.min(modalRect.bottom, window.innerHeight - keyboardInset - 18);
-      const visibleTop = modalRect.top + 12;
+      const visibleBottom = Math.min(scrollRect.bottom, window.innerHeight - keyboardInset - 18);
+      const visibleTop = scrollRect.top + 12;
       if (fieldRect.bottom > visibleBottom) {
-        modal.scrollBy({ top: fieldRect.bottom - visibleBottom + 18, behavior: 'smooth' });
+        formScroll.scrollBy({ top: fieldRect.bottom - visibleBottom + 18, behavior: 'smooth' });
       } else if (fieldRect.top < visibleTop) {
-        modal.scrollBy({ top: fieldRect.top - visibleTop - 12, behavior: 'smooth' });
+        formScroll.scrollBy({ top: fieldRect.top - visibleTop - 12, behavior: 'smooth' });
       }
     }, 100);
   }, true);
@@ -3934,9 +3931,21 @@ function renderLayout() {
   content = renderHomePage();
 }
 
-  // Appends active modals and menus over the main content
+  // Appends active modals and menus over the main content.
+  // Remove the previous body-level entry modal before replacing the app DOM.
+  document.querySelectorAll('.entry-modal-backdrop[data-entry-modal-portal="true"]').forEach((node) => node.remove());
+  document.body.classList.toggle('daysync-entry-modal-open', Boolean(state.entryModalOpen && state.entryDraft));
   document.querySelectorAll('.daysync-viewport-floating-action').forEach((node) => node.remove());
   app.innerHTML = content + renderEntryModal() + renderProfileModal();
+
+  // Keep the entry dialog outside the contained #app stacking context so it
+  // overlays the fixed bottom navigation and remains fully interactive.
+  const entryModalBackdrop = app.querySelector('.entry-modal-backdrop');
+  if (entryModalBackdrop) {
+    entryModalBackdrop.dataset.entryModalPortal = 'true';
+    document.body.appendChild(entryModalBackdrop);
+  }
+
   renderFocusAlarmOverlay();
   promoteFloatingActionsToViewport();
   applySharedPageBackButton();

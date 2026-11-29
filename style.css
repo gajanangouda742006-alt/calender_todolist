@@ -13699,3 +13699,167 @@ body.theme-light #app .sahra-confirm-box .sahra-confirm-message {
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
 }
+/* =========================================================
+   DaySync entry forms: fixed header/actions + independent field scrolling
+   Applies to Task, Event, Note, Expense and other shared entry dialogs.
+========================================================= */
+body.daysync-entry-modal-open #app {
+  overflow: hidden !important;
+}
+
+body.daysync-entry-modal-open .daysync-viewport-floating-action,
+body.daysync-entry-modal-open .task-create-action,
+body.daysync-entry-modal-open .notepad-floating-add-wrap,
+body.daysync-entry-modal-open .finance-floating-add-wrap {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 50000 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) !important;
+  overflow: hidden !important;
+  background: rgba(3, 9, 23, .78) !important;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  overscroll-behavior: contain !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-modal {
+  display: flex !important;
+  flex: 0 1 auto !important;
+  flex-direction: column !important;
+  width: min(100%, 390px) !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: calc(var(--sahra-visual-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 28px) !important;
+  min-height: 0 !important;
+  margin: auto !important;
+  padding: 16px 16px 12px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  overscroll-behavior: contain !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-modal-header {
+  position: relative !important;
+  top: auto !important;
+  flex: 0 0 auto !important;
+  min-height: 42px !important;
+  margin: 0 0 8px !important;
+  padding: 2px 0 8px !important;
+  background: var(--panel-bg, #101d38) !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-modal-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain !important;
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-y !important;
+  scroll-behavior: smooth !important;
+  scroll-padding: 18px 0 20px !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(130, 150, 190, .55) transparent;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-form {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 12px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: min-content !important;
+  padding: 2px 2px 14px 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-field,
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-inline-grid {
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-inline-grid {
+  gap: 10px !important;
+  align-items: end !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-field input,
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-field select,
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-field textarea {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  min-height: 48px !important;
+  box-sizing: border-box !important;
+  font-size: 16px !important;
+  scroll-margin-block: 18px !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-field textarea {
+  min-height: 92px !important;
+  resize: vertical !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-form-actions {
+  position: relative !important;
+  bottom: auto !important;
+  z-index: 5 !important;
+  display: grid !important;
+  grid-template-columns: minmax(88px, .72fr) minmax(0, 1.28fr) !important;
+  flex: 0 0 auto !important;
+  gap: 10px !important;
+  width: 100% !important;
+  margin: 6px 0 0 !important;
+  padding: 12px 0 2px !important;
+  box-sizing: border-box !important;
+  background: var(--panel-bg, #101d38) !important;
+  border-top: 1px solid var(--panel-border, rgba(140, 165, 220, .2)) !important;
+}
+
+.entry-modal-backdrop[data-entry-modal-portal="true"] .entry-form-actions button {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 48px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  touch-action: manipulation !important;
+}
+
+@media (max-height: 620px) {
+  .entry-modal-backdrop[data-entry-modal-portal="true"] {
+    align-items: flex-start !important;
+    padding-top: max(6px, env(safe-area-inset-top)) !important;
+    padding-bottom: 6px !important;
+  }
+  .entry-modal-backdrop[data-entry-modal-portal="true"] .entry-modal {
+    max-height: calc(var(--sahra-visual-height, 100dvh) - 12px) !important;
+  }
+}
+
+body.keyboard-open .entry-modal-backdrop[data-entry-modal-portal="true"] {
+  align-items: flex-start !important;
+  height: var(--sahra-visual-height, 100dvh) !important;
+  padding-top: max(8px, env(safe-area-inset-top)) !important;
+  padding-bottom: 8px !important;
+}
+
+body.keyboard-open .entry-modal-backdrop[data-entry-modal-portal="true"] .entry-modal {
+  max-height: calc(var(--sahra-visual-height, 100dvh) - 16px) !important;
+  margin: 0 auto !important;
+}
