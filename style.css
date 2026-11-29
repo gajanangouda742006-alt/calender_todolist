@@ -13588,3 +13588,105 @@ body.theme-light #app .sahra-confirm-box .sahra-confirm-message {
     }
   }
 }
+
+/* =========================================================
+   DAYSync FINAL THREE HEADER ALIGNMENT PATCH
+   Scope: Sahra Assistant, To-Do List, Progress & Stats only.
+   The selected headers are viewport-fixed; page content remains scrollable.
+========================================================= */
+@media (max-width: 1024px) {
+  #app > .assistant-screen > .assistant-header.page-fixed-header,
+  #app > .todo-screen > .todo-header.page-fixed-header,
+  #app > .dashboard-screen > .dashboard-topbar.page-fixed-header {
+    position: fixed !important;
+    top: calc(env(safe-area-inset-top, 0px) + var(--daysync-pinned-header-top-gap, 6px)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: min(calc(100vw - 20px), var(--daysync-pinned-header-width, 402px)) !important;
+    max-width: var(--daysync-pinned-header-width, 402px) !important;
+    min-width: 0 !important;
+    height: var(--daysync-pinned-header-height, 72px) !important;
+    min-height: var(--daysync-pinned-header-height, 72px) !important;
+    max-height: var(--daysync-pinned-header-height, 72px) !important;
+    margin: 0 auto !important;
+    transform: none !important;
+    box-sizing: border-box !important;
+    z-index: 3000 !important;
+  }
+
+  /* Keep the normal page flow below the fixed header; only the header itself
+     is pinned. #app remains the scroll container for these pages. */
+  #app > .assistant-screen,
+  #app > .todo-screen,
+  #app > .dashboard-screen {
+    padding-top: var(--daysync-pinned-header-content-space, 88px) !important;
+    margin-top: 0 !important;
+  }
+
+  /* Assistant: override the older relative-position rule so the header is
+     anchored at the same top edge as the other completed pages. */
+  #app > .assistant-screen > .assistant-header.page-fixed-header {
+    flex: 0 0 var(--daysync-pinned-header-height, 72px) !important;
+    align-self: center !important;
+  }
+
+  #app > .assistant-screen > .assistant-header .assistant-back-button {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+  }
+
+  /* To-Do: the filter row belongs to the scrolling body, not the pinned
+     header. Prevent its older sticky rule from pinning a second row. */
+  #app > .todo-screen .filter-row {
+    position: static !important;
+    top: auto !important;
+    z-index: auto !important;
+  }
+
+  #app > .todo-screen > .todo-header.page-fixed-header {
+    flex: 0 0 var(--daysync-pinned-header-height, 72px) !important;
+  }
+
+  /* Progress & Stats: keep the back button at the left and move the
+     existing month/year picker to the right edge of the same header. */
+  #app > .dashboard-screen > .dashboard-topbar.page-fixed-header {
+    display: grid !important;
+    grid-template-columns: 42px minmax(0, 1fr) 42px !important;
+    align-items: center !important;
+    padding: 8px 12px !important;
+  }
+
+  #app > .dashboard-screen > .dashboard-topbar.page-fixed-header > .back-button {
+    position: absolute !important;
+    left: 9px !important;
+    right: auto !important;
+    top: 50% !important;
+    bottom: auto !important;
+    transform: translateY(-50%) !important;
+    z-index: 6 !important;
+  }
+
+  #app > .dashboard-screen > .dashboard-topbar.page-fixed-header > .month-picker-wrapper {
+    grid-column: 1 / -1 !important;
+    justify-self: stretch !important;
+    align-self: center !important;
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    margin-left: auto !important;
+    z-index: 8 !important;
+  }
+
+  #app > .dashboard-screen > .dashboard-topbar.page-fixed-header .month-picker {
+    margin-left: auto !important;
+    margin-right: 0 !important;
+    max-width: calc(100vw - 140px) !important;
+  }
+}
+
+/* The fixed-header treatment above is intentionally mobile/native only.
+   Desktop/web layout and every other page header retain their existing rules. */

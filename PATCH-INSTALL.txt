@@ -1,37 +1,26 @@
-DaySync — Universal Fixed Page Header Patch
+DaySync - Final 3 Headers Fixed Patch
 
-INSTALL LOCATION
-Extract this ZIP directly into:
+SOURCE TARGET
+Extract this ZIP into:
 P:\MyProjects\calender_todolist
 
-The ZIP must merge into the existing project structure. Allow these two files to overwrite their matching source files:
-- style.css
-- pages\assistant.js
+Allow style.css to overwrite the existing file.
 
-CHANGES
-- Pins the existing page-level headers to a shared top position on phone/tablet layouts (up to 1024px wide).
-- Uses a consistent 72px header height and a centred content area.
-- Respects env(safe-area-inset-top), leaving the native status-bar row for Android/iOS time, Wi-Fi, signal and battery icons.
-- Keeps #app as the scrolling content area; page content is given top clearance so it starts below the pinned header.
-- Fixes Finance dashboard header as a viewport-fixed bar independent from the dashboard body.
-- Centres page headings while leaving existing back/action buttons at the left/right edges.
-- Adds a Back to Home button to Sahra, beside the logo; it uses the existing back-home action.
-- Removes layout containment from #app on mobile/tablet because it can make position:fixed descendants behave relative to the scrolling app container.
+SCOPE
+- Sahra Assistant header: pinned to the same mobile top position; back arrow stays white.
+- To-Do header: pinned to the same mobile top position; task filters and page contents remain in the scrolling area.
+- Progress & Stats header: pinned to the same mobile top position; existing back button stays on the left and the existing month/year picker moves to the right.
+- Other page headers are not changed by this patch.
+- Existing HTML, JavaScript actions, navigation, data, backend, and native status-bar integration are untouched.
 
-NOT CHANGED
-- Backend, API, authentication, database, user records and business logic.
-- Capacitor configuration and native StatusBar integration. The supplied project already has the StatusBar plugin setup and theme-aware icon colour handling; it is retained as-is.
-- Bottom navigation and page content actions.
+BUILD
+From PowerShell:
+  cd P:\MyProjects\calender_todolist
+  $env:SAHRA_API_BASE_URL = "https://calender-todolist.onrender.com"
+  npm run mobile:stage
+  npx cap sync android
+  cd android
+  .\gradlew.bat assembleDebug
 
-BUILD (PowerShell)
-cd P:\MyProjects\calender_todolist
-npm run mobile:stage
-npx cap sync android
-cd android
-.\gradlew.bat assembleDebug
-
-The APK is normally generated at:
-android\app\build\outputs\apk\debug\app-debug.apk
-
-TESTING NOTE
-The source files were syntax-checked and the CSS parsed successfully. The APK was not built and no physical Android/iOS device test was performed. Verify header pinning and content scrolling on device, including opening the calendar month picker and navigating pages.
+NOTES
+This is a stylesheet-only source patch. It has been checked for CSS parse errors and the ZIP archive has been verified. The project has not been built or tested on a physical device as part of this patch.
