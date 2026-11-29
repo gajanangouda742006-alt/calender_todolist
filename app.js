@@ -5352,8 +5352,8 @@ if (!window.__daysyncProgressBackFixBound) {
       : event.target?.parentElement;
 
     const backButton = target?.closest(
-      '.dashboard-topbar .back-button[data-action="back-home"]'
-    );
+  '.dashboard-topbar .back-button[data-action="back-home"], .assistant-back-button.daysync-page-back-button[data-action="back-home"]'
+);
 
     if (!backButton) return;
 
@@ -5364,7 +5364,11 @@ if (!window.__daysyncProgressBackFixBound) {
     state.profileDraft = null;
     state.entryModalOpen = false;
     state.entryDraft = null;
-    state.view = 'menu';
+   const isAssistantBackButton = backButton.matches(
+  '.assistant-back-button.daysync-page-back-button'
+);
+
+state.view = isAssistantBackButton ? 'home' : 'menu';
     state.navigationHistory = (state.navigationHistory || [])
       .filter((view) => !['progress', 'more', 'menu'].includes(view));
     state.moreMenuOpen = false;
