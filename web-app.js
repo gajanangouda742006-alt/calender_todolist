@@ -683,7 +683,7 @@ var os=Object.defineProperty;var te=(n,e)=>()=>(n&&(e=n(n=0)),e);var xe=(n,e)=>{
     <section class="screen assistant-screen">
       <header class="assistant-header glass-card page-fixed-header">
         <div class="assistant-header-row">
-          
+          <button class="assistant-back-button daysync-page-back-button" type="button" data-action="back-home" aria-label="Back to Home" title="Back to Home">\u2039</button>
           <div class="assistant-brand">
             <div class="assistant-mark"><img class="sahra-logo" src="/images/sahra.png" alt="Sahra logo" width="48" height="48" /></div>
             <div class="assistant-title">

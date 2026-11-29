@@ -1,0 +1,37 @@
+DaySync — Universal Fixed Page Header Patch
+
+INSTALL LOCATION
+Extract this ZIP directly into:
+P:\MyProjects\calender_todolist
+
+The ZIP must merge into the existing project structure. Allow these two files to overwrite their matching source files:
+- style.css
+- pages\assistant.js
+
+CHANGES
+- Pins the existing page-level headers to a shared top position on phone/tablet layouts (up to 1024px wide).
+- Uses a consistent 72px header height and a centred content area.
+- Respects env(safe-area-inset-top), leaving the native status-bar row for Android/iOS time, Wi-Fi, signal and battery icons.
+- Keeps #app as the scrolling content area; page content is given top clearance so it starts below the pinned header.
+- Fixes Finance dashboard header as a viewport-fixed bar independent from the dashboard body.
+- Centres page headings while leaving existing back/action buttons at the left/right edges.
+- Adds a Back to Home button to Sahra, beside the logo; it uses the existing back-home action.
+- Removes layout containment from #app on mobile/tablet because it can make position:fixed descendants behave relative to the scrolling app container.
+
+NOT CHANGED
+- Backend, API, authentication, database, user records and business logic.
+- Capacitor configuration and native StatusBar integration. The supplied project already has the StatusBar plugin setup and theme-aware icon colour handling; it is retained as-is.
+- Bottom navigation and page content actions.
+
+BUILD (PowerShell)
+cd P:\MyProjects\calender_todolist
+npm run mobile:stage
+npx cap sync android
+cd android
+.\gradlew.bat assembleDebug
+
+The APK is normally generated at:
+android\app\build\outputs\apk\debug\app-debug.apk
+
+TESTING NOTE
+The source files were syntax-checked and the CSS parsed successfully. The APK was not built and no physical Android/iOS device test was performed. Verify header pinning and content scrolling on device, including opening the calendar month picker and navigating pages.

@@ -13160,3 +13160,431 @@ body.theme-light #app .sahra-confirm-box .sahra-confirm-message {
     display: none !important;
   }
 }
+
+
+/* =========================================================
+   DAYSync UNIVERSAL PINNED PAGE HEADERS — MOBILE / NATIVE
+   All page headers share one viewport-fixed top position and centred
+   title area. The #app scrollport continues scrolling underneath them.
+   Status-bar space remains owned by Capacitor / the safe-area inset.
+========================================================= */
+@media (max-width: 1024px) {
+  :root {
+    --daysync-pinned-header-height: 72px;
+    --daysync-pinned-header-top-gap: 6px;
+    --daysync-pinned-header-content-space: 88px;
+    --daysync-pinned-header-width: 402px;
+  }
+
+  /* Layout containment makes fixed descendants behave like they are pinned
+     to the scrolling #app instead of the device viewport. Remove that one
+     containment mode so all selected headers remain truly viewport-fixed. */
+  #app {
+    contain: style !important;
+    transform: none !important;
+    filter: none !important;
+    perspective: none !important;
+    overflow-x: hidden !important;
+  }
+
+  /* The complete set of page-level headers used by this project. */
+  #app > .home-screen > .home-hero,
+  #app > .assistant-screen > .assistant-header,
+  #app > .dashboard-screen > .dashboard-topbar,
+  #app .daysync-common-header,
+  #app .page-fixed-header,
+  #app .screen > .daysync-common-header,
+  #app .screen > .page-header,
+  #app .screen > .todo-header,
+  #app .screen > .todo-page-header,
+  #app .screen > .calendar-simple-header,
+  #app .screen > .focus-header,
+  #app .screen > .profile-header,
+  #app > .notepad-container > .notepad-page-header,
+  #app > .finance-dashboard-page > .finance-dashboard-header,
+  #app > .finance-transactions-page > .finance-transactions-header,
+  #app > .weather-page > .weather-page-header,
+  #app > .daysync-reset-screen > .daysync-reset-header,
+  #app .menu-page-heading {
+    position: fixed !important;
+    top: calc(env(safe-area-inset-top, 0px) + var(--daysync-pinned-header-top-gap)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: min(calc(100vw - 20px), var(--daysync-pinned-header-width)) !important;
+    max-width: var(--daysync-pinned-header-width) !important;
+    min-width: 0 !important;
+    min-height: var(--daysync-pinned-header-height) !important;
+    height: var(--daysync-pinned-header-height) !important;
+    max-height: none !important;
+    transform: none !important;
+    margin: 0 auto !important;
+    padding: 8px 12px !important;
+    box-sizing: border-box !important;
+    z-index: 3000 !important;
+    border-radius: 19px !important;
+    display: grid !important;
+    grid-template-columns: 42px minmax(0, 1fr) 42px !important;
+    align-items: center !important;
+    column-gap: 8px !important;
+    overflow: visible !important;
+    scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--daysync-pinned-header-content-space)) !important;
+    box-shadow: 0 7px 0 rgba(6, 18, 42, .24), 0 12px 25px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255,255,255,.16) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Page content starts below the fixed header. It remains in #app's normal
+     scrolling flow; no page body, card list or background is fixed. */
+  #app > .screen,
+  #app > .notepad-container,
+  #app > .finance-dashboard-page,
+  #app > .finance-transactions-page {
+    padding-top: var(--daysync-pinned-header-content-space) !important;
+    margin-top: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  #app > .screen {
+    min-height: 0 !important;
+  }
+
+  /* Shared left/right controls are taken out of the title's centring track. */
+  #app .daysync-common-header > .daysync-page-back-button,
+  #app .page-header > .back-button,
+  #app .todo-header > .daysync-page-back-button,
+  #app .assistant-back-button,
+  #app .assistant-header .assistant-back-button,
+  #app .finance-dashboard-header > .daysync-page-back-button,
+  #app .dashboard-topbar > .back-button,
+  #app .notepad-page-header > .daysync-page-back-button,
+  #app .finance-transactions-header > button,
+  #app .calendar-simple-header > .calendar-header-back,
+  #app .daysync-settings-header > .daysync-settings-back,
+  #app .daysync-reset-header > .daysync-page-back-button,
+  #app .weather-page-header > .weather-back-button,
+  #app .focus-header > .focus-back,
+  #app .ga-header > .daysync-page-back-button,
+  #app .daysync-alarm-header > .daysync-page-back-button {
+    position: absolute !important;
+    left: 9px !important;
+    right: auto !important;
+    top: 50% !important;
+    bottom: auto !important;
+    transform: translateY(-50%) !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+    z-index: 5 !important;
+  }
+
+  /* Right-side actions remain reachable without shifting the centred title. */
+  #app .assistant-header .assistant-clear-btn,
+  #app .weather-page-header > .weather-refresh-button,
+  #app .focus-header > .focus-mode-pill,
+  #app .ga-header > .ga-header-icon,
+  #app .daysync-alarm-header > span,
+  #app .notepad-page-header > button:not(.daysync-page-back-button),
+  #app .page-header > .ghost-btn,
+  #app .calendar-simple-header > .calendar-today-button {
+    position: absolute !important;
+    left: auto !important;
+    right: 9px !important;
+    top: 50% !important;
+    bottom: auto !important;
+    transform: translateY(-50%) !important;
+    z-index: 5 !important;
+    margin: 0 !important;
+  }
+
+  /* Centre title groups across the full header width, independently of the
+     unequal controls at the left and right edges. */
+  #app .home-hero > .hero-top {
+    grid-column: 1 / -1 !important;
+  }
+
+  #app .home-hero .hero-top,
+  #app .home-hero .brand {
+    width: 100% !important;
+    justify-content: center !important;
+    margin: 0 !important;
+  }
+
+  #app .home-hero .brand-mark {
+    width: 46px !important;
+    height: 46px !important;
+    flex: 0 0 46px !important;
+  }
+
+  #app .assistant-header-row {
+    position: relative !important;
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    width: 100% !important;
+    height: 100% !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0 !important;
+  }
+
+  #app .assistant-header .assistant-back-button {
+    left: 0 !important;
+  }
+
+  #app .assistant-header .assistant-brand {
+    position: absolute !important;
+    left: 50% !important;
+    right: auto !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: max-content !important;
+    max-width: calc(100% - 126px) !important;
+    min-width: 0 !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    text-align: center !important;
+  }
+
+  #app .assistant-header .assistant-mark {
+    width: 42px !important;
+    height: 42px !important;
+    flex: 0 0 42px !important;
+  }
+
+  #app .assistant-header .assistant-title {
+    align-items: center !important;
+    text-align: center !important;
+    min-width: 0 !important;
+  }
+
+  #app .assistant-header .assistant-title h1 {
+    font-size: 19px !important;
+    line-height: 1.05 !important;
+    margin: 0 !important;
+  }
+
+  #app .assistant-header .assistant-title span {
+    font-size: 8px !important;
+    letter-spacing: .13em !important;
+  }
+
+  #app .assistant-header .assistant-clear-btn {
+    right: 0 !important;
+    max-width: 74px !important;
+    padding: 7px 8px !important;
+    font-size: 10px !important;
+  }
+
+  #app .ga-header > .ga-heading,
+  #app .todo-header > .todo-heading,
+  #app .focus-header > .focus-title-copy,
+  #app .daysync-alarm-header > div,
+  #app .finance-dashboard-header > .finance-dashboard-title-copy,
+  #app .finance-transactions-header > h1,
+  #app .notepad-page-header > div:first-of-type,
+  #app .page-header > h2,
+  #app .profile-header > h2,
+  #app .daysync-settings-header > .daysync-settings-title,
+  #app .weather-page-header > .weather-page-heading,
+  #app .daysync-reset-header > .daysync-reset-header-copy,
+  #app .daysync-menu-header > h1,
+  #app .daysync-menu-header > p {
+    grid-column: 1 / -1 !important;
+    justify-self: stretch !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    text-align: center !important;
+    align-self: center !important;
+    z-index: 2 !important;
+  }
+
+  #app .ga-heading,
+  #app .todo-heading,
+  #app .focus-title-copy,
+  #app .daysync-alarm-header > div,
+  #app .finance-dashboard-title-copy,
+  #app .finance-transactions-header > h1,
+  #app .notepad-page-header > div:first-of-type,
+  #app .page-header > h2,
+  #app .profile-header > h2,
+  #app .daysync-settings-title,
+  #app .weather-page-heading,
+  #app .daysync-reset-header-copy {
+    text-align: center !important;
+  }
+
+  #app .todo-heading {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+
+  #app .todo-heading > div:last-child {
+    text-align: center !important;
+  }
+
+  #app .finance-dashboard-title-copy > div:first-child {
+    justify-content: center !important;
+    margin-left: 0 !important;
+  }
+
+  #app .finance-dashboard-title-copy > div:last-child {
+    margin-left: 0 !important;
+    text-align: center !important;
+  }
+
+  #app .dashboard-topbar > .month-picker-wrapper {
+    grid-column: 1 / -1 !important;
+    justify-self: center !important;
+    align-self: center !important;
+    position: relative !important;
+    margin: 0 auto !important;
+    z-index: 8 !important;
+  }
+
+  #app .dashboard-topbar > .back-button {
+    left: 8px !important;
+  }
+
+  #app .daysync-settings-header > .daysync-settings-mark {
+    position: absolute !important;
+    left: 55px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    z-index: 3 !important;
+    font-size: 17px !important;
+  }
+
+  #app .daysync-settings-header > .daysync-settings-title {
+    padding-left: 24px !important;
+  }
+
+  #app .weather-page-header,
+  #app .daysync-reset-header {
+    display: grid !important;
+    grid-template-columns: 42px minmax(0, 1fr) 42px !important;
+    text-align: center !important;
+  }
+
+  #app .weather-page-header > .weather-page-heading,
+  #app .daysync-reset-header > .daysync-reset-header-copy {
+    grid-column: 1 / -1 !important;
+    grid-row: 1 !important;
+    text-align: center !important;
+    padding: 0 43px !important;
+  }
+
+  #app .daysync-reset-header::after {
+    display: none !important;
+    content: none !important;
+  }
+
+  #app .weather-page-heading h1,
+  #app .daysync-reset-header-copy h1,
+  #app .ga-heading h1,
+  #app .todo-heading h2,
+  #app .focus-title-copy h1,
+  #app .daysync-alarm-header h1,
+  #app .daysync-settings-title h1,
+  #app .page-header h2,
+  #app .profile-header h2,
+  #app .finance-transactions-header h1,
+  #app .notepad-page-header h1 {
+    font-size: 19px !important;
+    font-weight: 850 !important;
+    line-height: 1.08 !important;
+    letter-spacing: -.025em !important;
+    margin: 0 !important;
+    overflow-wrap: anywhere !important;
+    text-align: center !important;
+  }
+
+  #app .weather-page-heading > p,
+  #app .weather-page-heading > span,
+  #app .daysync-reset-header-copy > p,
+  #app .ga-heading > p,
+  #app .todo-heading p,
+  #app .focus-title-copy > p,
+  #app .daysync-alarm-header .daysync-eyebrow,
+  #app .daysync-settings-title > p,
+  #app .notepad-page-header > div:first-of-type > span {
+    font-size: 9px !important;
+    line-height: 1.2 !important;
+    margin-top: 2px !important;
+    text-align: center !important;
+  }
+
+  #app .finance-dashboard-title-copy h1 {
+    font-size: 20px !important;
+    line-height: 1.05 !important;
+    text-align: center !important;
+  }
+
+  #app .finance-dashboard-title-copy > div:last-child {
+    font-size: 10px !important;
+  }
+
+  #app .notepad-page-header > button:not(.daysync-page-back-button) {
+    width: 38px !important;
+    height: 38px !important;
+    padding: 0 !important;
+  }
+
+  #app .finance-transactions-header > h1 {
+    padding: 0 48px !important;
+  }
+
+  /* Keep all card/body content scrollable beneath the fixed top bar. */
+  #app > .finance-dashboard-page,
+  #app > .finance-transactions-page {
+    overflow: visible !important;
+    transform: none !important;
+  }
+
+  /* Assistant keeps its chat as the scroll area; the header stays fixed and
+     the send composer remains a separate anchored control. */
+  #app:has(> .assistant-screen) {
+    padding-top: 0 !important;
+    contain: none !important;
+  }
+
+  #app > .assistant-screen {
+    padding-top: var(--daysync-pinned-header-content-space) !important;
+    overflow: hidden !important;
+  }
+
+  #app > .assistant-screen > .assistant-header {
+    position: fixed !important;
+  }
+
+  @media (max-width: 380px) {
+    :root {
+      --daysync-pinned-header-width: 100vw;
+    }
+
+    #app .assistant-header .assistant-brand {
+      max-width: calc(100% - 112px) !important;
+      gap: 5px !important;
+    }
+
+    #app .assistant-header .assistant-mark {
+      width: 36px !important;
+      height: 36px !important;
+      flex-basis: 36px !important;
+    }
+
+    #app .assistant-header .assistant-title h1 {
+      font-size: 17px !important;
+    }
+
+    #app .assistant-header .assistant-clear-btn {
+      max-width: 66px !important;
+      font-size: 9px !important;
+    }
+  }
+}
