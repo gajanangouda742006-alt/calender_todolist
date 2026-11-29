@@ -13688,5 +13688,9 @@ body.theme-light #app .sahra-confirm-box .sahra-confirm-message {
   }
 }
 
-/* The fixed-header treatment above is intentionally mobile/native only.
-   Desktop/web layout and every other page header retain their existing rules. */
+#app > .dashboard-screen .dashboard-topbar > .back-button {
+    background: #071126 !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    -webkit-text-fill-color: #ffffff !important;
+}

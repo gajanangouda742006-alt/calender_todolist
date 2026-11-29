@@ -5342,27 +5342,38 @@ document.addEventListener('click', (e) => {
 });
   }
 
-  document.querySelectorAll('[data-action="back-home"]').forEach((button) => {
-    button.addEventListener('click', () => {
-      state.profileModalOpen = false;
-      state.profileDraft = null;
-      state.entryModalOpen = false;
-      state.entryDraft = null;
 
-      // Progress & Stats is opened from the feature Menu. Its back control
-      // must return to that Menu instead of jumping all the way Home.
-      if (state.view === 'progress' || state.view === 'more') {
-        state.view = 'menu';
-        state.navigationHistory = (state.navigationHistory || []).filter((view) => !['progress', 'more', 'menu'].includes(view));
-      } else {
-        state.view = 'home';
-        state.navigationHistory = (state.navigationHistory || []).filter((view) => view !== 'calendar' && view !== 'menu');
-      }
-      state.moreMenuOpen = false;
-      state.menuOpen = false;
-      renderLayout();
-    });
-  });
+if (!window.__daysyncProgressBackFixBound) {
+  window.__daysyncProgressBackFixBound = true;
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element
+      ? event.target
+      : event.target?.parentElement;
+
+    const backButton = target?.closest(
+      '.dashboard-topbar .back-button[data-action="back-home"]'
+    );
+
+    if (!backButton) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    state.profileModalOpen = false;
+    state.profileDraft = null;
+    state.entryModalOpen = false;
+    state.entryDraft = null;
+    state.view = 'menu';
+    state.navigationHistory = (state.navigationHistory || [])
+      .filter((view) => !['progress', 'more', 'menu'].includes(view));
+    state.moreMenuOpen = false;
+    state.menuOpen = false;
+
+    renderLayout();
+  }, true);
+}
+
 
   const submitAssistantMessage = async (message, requestId, addUserMessage = true) => {
     if (state.assistantLoading) return;
