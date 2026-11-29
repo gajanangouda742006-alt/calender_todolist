@@ -5343,16 +5343,24 @@ document.addEventListener('click', (e) => {
   }
 
 
-if (!window.__daysyncProgressBackFixBound) {
-  window.__daysyncProgressBackFixBound = true;
+// DaySync: handle page back buttons once, using delegated click handling.
+if (!window.__daysyncUnifiedBackFixBound) {
+  window.__daysyncUnifiedBackFixBound = true;
 
   document.addEventListener('click', (event) => {
     const target = event.target instanceof Element
       ? event.target
       : event.target?.parentElement;
 
-    const backButton = target?.closest(
-  '.dashboard-topbar .back-button[data-action="back-home"], .assistant-back-button.daysync-page-back-button[data-action="back-home"]'
+    if (!target) return;
+
+    const backButton = target.closest(
+  '.dashboard-topbar > .back-button[data-action="back-home"],' +
+  '.assistant-back-button.daysync-page-back-button[data-action="back-home"],' +
+  '.calendar-header-back,' +
+  'button.daysync-page-back-button[data-action="back-home"],' +
+  '.daysync-settings-back,' +
+  '[data-action="settings-back"]'
 );
 
     if (!backButton) return;
@@ -5360,19 +5368,42 @@ if (!window.__daysyncProgressBackFixBound) {
     event.preventDefault();
     event.stopImmediatePropagation();
 
+    // Close any open modal or temporary menu.
     state.profileModalOpen = false;
     state.profileDraft = null;
     state.entryModalOpen = false;
     state.entryDraft = null;
-   const isAssistantBackButton = backButton.matches(
-  '.assistant-back-button.daysync-page-back-button'
-);
-
-state.view = isAssistantBackButton ? 'home' : 'menu';
-    state.navigationHistory = (state.navigationHistory || [])
-      .filter((view) => !['progress', 'more', 'menu'].includes(view));
     state.moreMenuOpen = false;
     state.menuOpen = false;
+
+    if (backButton.matches('.assistant-back-button')) {
+      // Assistant → Home
+      state.view = 'home';
+    } else if (backButton.matches('.calendar-header-back')) {
+      // Calendar → Home
+      state.view = 'home';
+    } else if (backButton.matches('.daysync-settings-back, [data-action="settings-back"]')) {
+      // Settings → Feature Menu
+      state.view = 'menu';
+    } else if (state.view === 'progress' || state.view === 'more') {
+      // Progress / More → Feature Menu
+      state.view = 'menu';
+    } else {
+      // Other pages use their existing navigation history.
+      goBackFromView();
+      return;
+    }
+
+    // Remove stale navigation entries for the page we just left.
+    state.navigationHistory = (state.navigationHistory || []).filter(
+      (view) => ![
+        'assistant',
+        'calendar',
+        'settings',
+        'progress',
+        'more'
+      ].includes(view)
+    );
 
     renderLayout();
   }, true);
