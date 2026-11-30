@@ -8,3 +8,4 @@ config.json
 sahra.log
 __pycache__/
 *.pyc
+pages/email.json
