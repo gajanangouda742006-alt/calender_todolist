@@ -79,6 +79,7 @@
       <p id="status" class="status" aria-live="polite"></p>
     </main>
     <script src="/app-config.js"></script>
+    <script src="/api-diagnostics.js"></script>
     <script>
       const statusBox = document.getElementById('status');
       const panes = [...document.querySelectorAll('.pane')];
@@ -163,30 +164,47 @@
           button.textContent = `Resend in ${resendSeconds}s`;
         }, 1000);
       }
-      function logApiFailure(kind, path, status) {
+      function logApiFailure(details, body) {
         if (window.SAHRA_API_DEBUG !== true) return;
-        console.warn('[DaySync API]', { kind, method:'POST', path, status:status || null });
+        const sensitiveValues = Object.values(body || {}).filter((value) => typeof value === 'string');
+        const diagnostic = window.SAHRA_API_DIAGNOSTICS.serializeApiDiagnostic(details, sensitiveValues);
+        console.warn(`[DaySync API] ${diagnostic}`);
       }
       async function request(path, body) {
         let response;
+        const controller = new AbortController();
+        let timedOut = false;
+        const timeoutId = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, 60000);
         try {
-          response = await fetch(getApiUrl(path), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-        } catch (_error) {
-          logApiFailure('network', path);
-          const error = new Error('Could not connect to DaySync. Check your internet connection and try again.');
-          error.kind = 'network';
+          response = await fetch(getApiUrl(path), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:controller.signal });
+        } catch (requestError) {
+          const error = window.SAHRA_API_DIAGNOSTICS.createNetworkError(requestError, timedOut);
+          logApiFailure({
+            kind:error.kind,
+            path,
+            status:null,
+            errorName:error.errorName,
+            errorMessage:error.errorMessage,
+            timedOut:error.timedOut,
+          }, body);
           throw error;
+        } finally {
+          clearTimeout(timeoutId);
         }
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-          const kind = response.status >= 500 ? 'server' : 'http';
-          logApiFailure(kind, path, response.status);
-          const error = new Error(kind === 'server'
-            ? 'DaySync is temporarily unavailable. Please try again later.'
-            : data.message || 'Request failed. Please try again.');
-          error.code = data.code;
-          error.kind = kind;
-          error.status = response.status;
+          const error = window.SAHRA_API_DIAGNOSTICS.createHttpError(response.status, data);
+          logApiFailure({
+            kind:error.kind,
+            path,
+            status:error.status,
+            code:data.code,
+            message:data.message,
+            timedOut:false,
+          }, body);
           throw error;
         }
         return data;
@@ -310,7 +328,7 @@
           await request('/api/auth/password-reset/request', { email: resetEmail });
           showResetStep('otp');
           startResendCooldown();
-          setStatus('If an account exists for that email, a verification code will be sent.');
+          setStatus('If an account exists for that email, a verification code has been sent. Check your inbox and spam folder.', 'success');
         } catch (error) {
           setStatus(error.message, 'error');
         } finally {
@@ -353,7 +371,7 @@
           setStatus('Requesting another verification code…');
           await request('/api/auth/password-reset/request', { email: resetEmail });
           startResendCooldown();
-          setStatus('If an account exists for that email, a new verification code will be sent.');
+          setStatus('If an account exists for that email, a new verification code has been sent. Check your inbox and spam folder.', 'success');
         } catch (error) {
           setStatus(error.message, 'error');
         } finally {

@@ -61,6 +61,23 @@ function validatePassword(password) {
   return typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password, 'utf8') <= 72;
 }
 
+function getSafeErrorName(error) {
+  const name = typeof error?.name === 'string' ? error.name : '';
+  return /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(name) ? name : 'Error';
+}
+
+function logPasswordResetEmailFailure(error) {
+  const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code)
+    ? error.code
+    : 'UNKNOWN';
+  const responseCode = Number.isInteger(error?.responseCode) ? error.responseCode : null;
+  console.error('Password reset email delivery failed:', JSON.stringify({
+    errorName: getSafeErrorName(error),
+    code,
+    responseCode,
+  }));
+}
+
 function generateToken(user) {
   return jwt.sign(
     { id: user._id.toString(), email: user.email, name: user.name, emailVerified: true },
@@ -181,7 +198,10 @@ router.post('/password-reset/request', passwordResetRequestRateLimit, async (req
     return res.status(400).json({ message: 'Enter a valid email address.' });
   }
   if (!isGmailConfigured()) {
-    return res.status(503).json({ message: 'Password reset is temporarily unavailable. Please try again later.' });
+    return res.status(503).json({
+      message: 'Password reset is temporarily unavailable. Please try again later.',
+      code: 'PASSWORD_RESET_UNAVAILABLE',
+    });
   }
 
   try {
@@ -189,26 +209,42 @@ router.post('/password-reset/request', passwordResetRequestRateLimit, async (req
     const user = await User.findOne({ email }).select('_id');
     const otp = createOtp();
     const record = await prepareResetRequest(email, user, hashOtp(otp), now);
-    if (record && user) {
-      void sendPasswordResetEmail({ to: email, otp }).catch(async (error) => {
-        console.error('Password reset email delivery failed:', error.name);
+    if (!record) {
+      return res.status(429).json({
+        message: 'Please wait before requesting another verification code.',
+        code: 'PASSWORD_RESET_COOLDOWN',
+      });
+    }
+
+    if (user) {
+      try {
+        await sendPasswordResetEmail({ to: email, otp });
+      } catch (error) {
+        logPasswordResetEmailFailure(error);
         try {
           await PasswordReset.updateOne(
             { _id: record._id, otpHash: hashOtp(otp) },
             { $set: { otpHash: null, expiresAt: new Date(now) } }
           );
         } catch (cleanupError) {
-          console.error('Password reset cleanup failed:', cleanupError.name);
+          console.error('Password reset cleanup failed:', getSafeErrorName(cleanupError));
         }
-      });
+        return res.status(503).json({
+          message: 'Password reset is temporarily unavailable. Please try again later.',
+          code: 'PASSWORD_RESET_UNAVAILABLE',
+        });
+      }
     }
 
     return res.status(200).json({
-      message: 'If an account exists for that email, a verification code will be sent.',
+      message: 'If an account exists for that email, a verification code has been sent.',
     });
   } catch (error) {
-    console.error('Password reset request failed:', error.name);
-    return res.status(500).json({ message: 'Password reset could not be started. Please try again later.' });
+    console.error('Password reset request failed:', getSafeErrorName(error));
+    return res.status(500).json({
+      message: 'Password reset could not be started. Please try again later.',
+      code: 'PASSWORD_RESET_FAILED',
+    });
   }
 });
 
