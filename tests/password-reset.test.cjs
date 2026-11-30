@@ -133,6 +133,9 @@ test('sends branded OTP email through Gmail SMTP with five-minute expiry details
   try {
     await sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' });
     assert.equal(transportOptions.host, 'smtp.gmail.com');
+    assert.equal(transportOptions.port, 587);
+    assert.equal(transportOptions.secure, false);
+    assert.equal(transportOptions.requireTLS, true);
     assert.equal(transportOptions.auth.pass, 'testapppassword');
     assert.equal(transportOptions.connectionTimeout, 10000);
     assert.equal(transportOptions.greetingTimeout, 10000);
