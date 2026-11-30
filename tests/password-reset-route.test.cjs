@@ -2,8 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const { User, PasswordReset } = require('../backend/models');
-const nodemailer = require('nodemailer');
 const authRoutes = require('../backend/routes/auth');
+const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 
 async function withAuthServer(callback) {
   const app = express();
@@ -23,25 +24,44 @@ async function withAuthServer(callback) {
 }
 
 function setGmailEnvironment(t) {
-  const originalUser = process.env.GMAIL_USER;
-  const originalPassword = process.env.GMAIL_APP_PASSWORD;
+  const keys = [
+    'GMAIL_USER',
+    'GMAIL_OAUTH_CLIENT_ID',
+    'GMAIL_OAUTH_CLIENT_SECRET',
+    'GMAIL_OAUTH_REFRESH_TOKEN',
+  ];
+  const originalValues = new Map(keys.map((key) => [key, process.env[key]]));
   process.env.GMAIL_USER = 'daysync-test@example.com';
-  process.env.GMAIL_APP_PASSWORD = 'test-app-password';
+  process.env.GMAIL_OAUTH_CLIENT_ID = 'test-client-id';
+  process.env.GMAIL_OAUTH_CLIENT_SECRET = 'test-client-secret';
+  process.env.GMAIL_OAUTH_REFRESH_TOKEN = 'test-refresh-token';
   t.after(() => {
-    if (originalUser === undefined) delete process.env.GMAIL_USER;
-    else process.env.GMAIL_USER = originalUser;
-    if (originalPassword === undefined) delete process.env.GMAIL_APP_PASSWORD;
-    else process.env.GMAIL_APP_PASSWORD = originalPassword;
+    for (const [key, value] of originalValues) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
 }
 
-function mockResetRequest(t, { sendMail, email }) {
+function mockResetRequest(t, {
+  sendGmailResponse,
+  email,
+  updateOne = async () => ({ matchedCount: 1 }),
+  findOneAndUpdate = async () => ({ _id: 'test-reset-id' }),
+}) {
   t.mock.method(User, 'findOne', () => ({
     select: async () => ({ _id: 'test-user-id', email }),
   }));
-  t.mock.method(PasswordReset, 'updateOne', async () => ({ matchedCount: 1 }));
-  t.mock.method(PasswordReset, 'findOneAndUpdate', async () => ({ _id: 'test-reset-id' }));
-  t.mock.method(nodemailer, 'createTransport', () => ({ sendMail }));
+  t.mock.method(PasswordReset, 'updateOne', updateOne);
+  t.mock.method(PasswordReset, 'findOneAndUpdate', findOneAndUpdate);
+  const originalFetch = global.fetch;
+  t.mock.method(global, 'fetch', async (url, options) => {
+    if (url === OAUTH_TOKEN_URL) {
+      return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+    }
+    if (url === GMAIL_SEND_URL) return sendGmailResponse(options);
+    return originalFetch(url, options);
+  });
 }
 
 test('does not acknowledge an OTP request until Gmail accepts the email', async (t) => {
@@ -52,9 +72,11 @@ test('does not acknowledge an OTP request until Gmail accepts the email', async 
   const started = new Promise((resolve) => { deliveryStarted = resolve; });
   mockResetRequest(t, {
     email,
-    sendMail: () => {
+    sendGmailResponse: () => {
       deliveryStarted();
-      return new Promise((resolve) => { releaseDelivery = resolve; });
+      return new Promise((resolve) => {
+        releaseDelivery = () => resolve(new Response(JSON.stringify({ id: 'accepted-message-id' }), { status: 200 }));
+      });
     },
   });
 
@@ -73,7 +95,7 @@ test('does not acknowledge an OTP request until Gmail accepts the email', async 
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(responseReceived, false);
 
-    releaseDelivery({ accepted: [email] });
+    releaseDelivery();
     const response = await responsePromise;
     assert.equal(response.status, 200);
     assert.match((await response.json()).message, /verification code has been sent/i);
@@ -85,23 +107,18 @@ test('returns a safe failure and invalidates the OTP when Gmail delivery fails',
   const email = 'registered-test@example.com';
   let updateCount = 0;
   let cleanupUpdate;
-  t.mock.method(User, 'findOne', () => ({
-    select: async () => ({ _id: 'test-user-id', email }),
-  }));
-  t.mock.method(PasswordReset, 'updateOne', async (filter, update) => {
-    updateCount += 1;
-    if (filter._id) cleanupUpdate = update;
-    return { matchedCount: 1 };
-  });
-  t.mock.method(PasswordReset, 'findOneAndUpdate', async () => ({ _id: 'test-reset-id' }));
-  t.mock.method(nodemailer, 'createTransport', () => ({
-    sendMail: async () => {
-      throw Object.assign(new Error('private SMTP response'), {
-        code: 'EAUTH',
-        responseCode: 535,
-      });
+  mockResetRequest(t, {
+    email,
+    sendGmailResponse: async () => new Response(
+      JSON.stringify({ error: 'private Gmail response' }),
+      { status: 403 }
+    ),
+    updateOne: async (filter, update) => {
+      updateCount += 1;
+      if (filter._id) cleanupUpdate = update;
+      return { matchedCount: 1 };
     },
-  }));
+  });
 
   const originalConsoleError = console.error;
   const logLines = [];
@@ -118,11 +135,11 @@ test('returns a safe failure and invalidates the OTP when Gmail delivery fails',
 
     assert.equal(response.status, 503);
     assert.equal(body.code, 'GMAIL_AUTH_FAILED');
-    assert.equal(body.message.includes('private SMTP response'), false);
+    assert.equal(body.message.includes('private Gmail response'), false);
     assert.equal(updateCount, 2);
     assert.equal(cleanupUpdate.$set.otpHash, null);
-    assert.ok(logLines.some((line) => line.includes('EAUTH') && line.includes('535')));
-    assert.equal(logLines.join(' ').includes('private SMTP response'), false);
+    assert.ok(logLines.some((line) => line.includes('GMAIL_API_REJECTED') && line.includes('403')));
+    assert.equal(logLines.join(' ').includes('private Gmail response'), false);
     assert.equal(logLines.join(' ').includes(email), false);
   });
 });
@@ -131,14 +148,13 @@ test('rejects resend requests during the atomic cooldown without sending another
   setGmailEnvironment(t);
   const email = 'registered-test@example.com';
   let sendAttempted = false;
-  t.mock.method(User, 'findOne', () => ({
-    select: async () => ({ _id: 'test-user-id', email }),
-  }));
-  t.mock.method(PasswordReset, 'updateOne', async () => ({ matchedCount: 1 }));
-  t.mock.method(PasswordReset, 'findOneAndUpdate', async () => null);
-  t.mock.method(nodemailer, 'createTransport', () => {
-    sendAttempted = true;
-    return { sendMail: async () => {} };
+  mockResetRequest(t, {
+    email,
+    findOneAndUpdate: async () => null,
+    sendGmailResponse: async () => {
+      sendAttempted = true;
+      return new Response(JSON.stringify({ id: 'accepted-message-id' }), { status: 200 });
+    },
   });
 
   await withAuthServer(async (baseUrl) => {

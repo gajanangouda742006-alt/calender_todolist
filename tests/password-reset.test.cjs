@@ -9,8 +9,10 @@ const {
   isResetToken,
 } = require('../backend/services/password-reset');
 const { PasswordReset } = require('../backend/models');
-const nodemailer = require('nodemailer');
-const { sendPasswordResetEmail } = require('../backend/services/password-reset-email');
+const {
+  isGmailConfigured,
+  sendPasswordResetEmail,
+} = require('../backend/services/password-reset-email');
 const {
   serializeApiDiagnostic,
   createNetworkError,
@@ -117,38 +119,165 @@ test('expires reset records and excludes OTP hashes from normal queries', () => 
   assert.equal(PasswordReset.schema.path('otpHash').options.select, false);
 });
 
-test('sends branded OTP email through Gmail SMTP with five-minute expiry details', async () => {
-  const originalCreateTransport = nodemailer.createTransport;
-  const originalUser = process.env.GMAIL_USER;
-  const originalPassword = process.env.GMAIL_APP_PASSWORD;
-  let transportOptions;
-  let sentMessage;
+function setGmailEnvironment(t) {
+  const keys = [
+    'GMAIL_USER',
+    'GMAIL_OAUTH_CLIENT_ID',
+    'GMAIL_OAUTH_CLIENT_SECRET',
+    'GMAIL_OAUTH_REFRESH_TOKEN',
+  ];
+  const originalValues = new Map(keys.map((key) => [key, process.env[key]]));
   process.env.GMAIL_USER = 'daysync-test@gmail.com';
-  process.env.GMAIL_APP_PASSWORD = 'test app password';
-  nodemailer.createTransport = (options) => {
-    transportOptions = options;
-    return { sendMail: async (message) => { sentMessage = message; } };
-  };
+  process.env.GMAIL_OAUTH_CLIENT_ID = 'test-client-id';
+  process.env.GMAIL_OAUTH_CLIENT_SECRET = 'test-client-secret';
+  process.env.GMAIL_OAUTH_REFRESH_TOKEN = 'test-refresh-token';
+  t.after(() => {
+    for (const [key, value] of originalValues) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
 
-  try {
-    await sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' });
-    assert.equal(transportOptions.host, 'smtp.gmail.com');
-    assert.equal(transportOptions.port, 587);
-    assert.equal(transportOptions.secure, false);
-    assert.equal(transportOptions.requireTLS, true);
-    assert.equal(transportOptions.auth.pass, 'testapppassword');
-    assert.equal(transportOptions.connectionTimeout, 10000);
-    assert.equal(transportOptions.greetingTimeout, 10000);
-    assert.equal(transportOptions.socketTimeout, 20000);
-    assert.match(sentMessage.html, /DaySync/);
-    assert.match(sentMessage.html, /012345/);
-    assert.match(sentMessage.html, /5 minutes/);
-    assert.match(sentMessage.text, /Do not share this code/);
-  } finally {
-    nodemailer.createTransport = originalCreateTransport;
-    if (originalUser === undefined) delete process.env.GMAIL_USER;
-    else process.env.GMAIL_USER = originalUser;
-    if (originalPassword === undefined) delete process.env.GMAIL_APP_PASSWORD;
-    else process.env.GMAIL_APP_PASSWORD = originalPassword;
-  }
+function decodeMimePart(message, contentType) {
+  const marker = `Content-Type: ${contentType}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n`;
+  const bodyStart = message.indexOf(marker);
+  assert.notEqual(bodyStart, -1);
+  const encodedStart = bodyStart + marker.length;
+  const bodyEnd = message.indexOf('\r\n--', encodedStart);
+  assert.notEqual(bodyEnd, -1);
+  return Buffer.from(message.slice(encodedStart, bodyEnd).replace(/\r\n/g, ''), 'base64').toString('utf8');
+}
+
+test('sends the existing branded OTP email through Gmail API over HTTPS', async (t) => {
+  setGmailEnvironment(t);
+  const requests = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    requests.push({ url: String(url), options });
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: 'accepted-message-id' }), { status: 200 });
+  });
+
+  await sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' });
+
+  assert.equal(isGmailConfigured(), true);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].url, 'https://oauth2.googleapis.com/token');
+  assert.equal(requests[0].options.method, 'POST');
+  assert.equal(requests[0].options.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  const oauthBody = new URLSearchParams(requests[0].options.body);
+  assert.equal(oauthBody.get('grant_type'), 'refresh_token');
+  assert.equal(oauthBody.get('client_id'), 'test-client-id');
+  assert.equal(oauthBody.get('client_secret'), 'test-client-secret');
+  assert.equal(oauthBody.get('refresh_token'), 'test-refresh-token');
+
+  assert.equal(requests[1].url, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  assert.equal(requests[1].options.method, 'POST');
+  assert.equal(requests[1].options.headers.Authorization, 'Bearer test-access-token');
+  assert.equal(requests[1].options.headers['Content-Type'], 'application/json');
+  const { raw } = JSON.parse(requests[1].options.body);
+  const mimeMessage = Buffer.from(raw, 'base64url').toString('utf8');
+  assert.match(mimeMessage, /From: "DaySync" <daysync-test@gmail\.com>/);
+  assert.match(mimeMessage, /To: user@example\.com/);
+  const text = decodeMimePart(mimeMessage, 'text/plain');
+  const html = decodeMimePart(mimeMessage, 'text/html');
+  assert.match(text, /012345/);
+  assert.match(text, /5 minutes/);
+  assert.match(text, /Do not share this code/);
+  assert.match(html, /DaySync/);
+  assert.match(html, /012345/);
+  assert.match(html, /5 minutes/);
+});
+
+test('does not send an email when Gmail API rejects the request', async (t) => {
+  setGmailEnvironment(t);
+  let sendAttempted = false;
+  t.mock.method(global, 'fetch', async (url) => {
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+    }
+    sendAttempted = true;
+    return new Response(JSON.stringify({ error: 'private Gmail response' }), { status: 403 });
+  });
+
+  await assert.rejects(
+    sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' }),
+    (error) => {
+      assert.equal(error.code, 'GMAIL_API_REJECTED');
+      assert.equal(error.responseCode, 403);
+      assert.equal(error.message.includes('private Gmail response'), false);
+      return true;
+    }
+  );
+  assert.equal(sendAttempted, true);
+});
+
+test('does not send an email when Gmail OAuth rejects the refresh token', async (t) => {
+  setGmailEnvironment(t);
+  let requestCount = 0;
+  t.mock.method(global, 'fetch', async () => {
+    requestCount += 1;
+    return new Response(JSON.stringify({ error: 'private OAuth response' }), { status: 400 });
+  });
+
+  await assert.rejects(
+    sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' }),
+    (error) => {
+      assert.equal(error.code, 'GMAIL_OAUTH_REJECTED');
+      assert.equal(error.responseCode, 400);
+      assert.equal(error.message.includes('private OAuth response'), false);
+      return true;
+    }
+  );
+  assert.equal(requestCount, 1);
+});
+
+test('reports Gmail API timeouts without exposing raw network errors', async (t) => {
+  setGmailEnvironment(t);
+  t.mock.method(global, 'fetch', async (url) => {
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+    }
+    throw Object.assign(new Error('private network details'), { name: 'TimeoutError' });
+  });
+
+  await assert.rejects(
+    sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' }),
+    (error) => {
+      assert.equal(error.code, 'GMAIL_API_TIMEOUT');
+      assert.equal(error.message.includes('private network details'), false);
+      return true;
+    }
+  );
+});
+
+test('requires complete server-side Gmail OAuth configuration', async (t) => {
+  const keys = [
+    'GMAIL_USER',
+    'GMAIL_OAUTH_CLIENT_ID',
+    'GMAIL_OAUTH_CLIENT_SECRET',
+    'GMAIL_OAUTH_REFRESH_TOKEN',
+  ];
+  const originalValues = new Map(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  t.after(() => {
+    for (const [key, value] of originalValues) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  let fetchAttempted = false;
+  t.mock.method(global, 'fetch', async () => {
+    fetchAttempted = true;
+    return new Response('{}', { status: 200 });
+  });
+
+  assert.equal(isGmailConfigured(), false);
+  await assert.rejects(
+    sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' }),
+    { code: 'GMAIL_NOT_CONFIGURED' }
+  );
+  assert.equal(fetchAttempted, false);
 });

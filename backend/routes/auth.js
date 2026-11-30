@@ -81,8 +81,19 @@ function logPasswordResetEmailFailure(error) {
 function getPasswordResetDeliveryCode(error) {
   const code = typeof error?.code === 'string' ? error.code : '';
   const responseCode = Number.isInteger(error?.responseCode) ? error.responseCode : null;
-  if (code === 'EAUTH' || responseCode === 534 || responseCode === 535) return 'GMAIL_AUTH_FAILED';
-  if (['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNRESET', 'ENOTFOUND', 'ECONNREFUSED'].includes(code)) {
+  if (
+    code === 'GMAIL_OAUTH_REJECTED'
+    || code === 'GMAIL_OAUTH_INVALID_RESPONSE'
+    || (code === 'GMAIL_API_REJECTED' && [401, 403].includes(responseCode))
+  ) {
+    return 'GMAIL_AUTH_FAILED';
+  }
+  if ([
+    'GMAIL_OAUTH_TIMEOUT',
+    'GMAIL_OAUTH_CONNECTION_FAILED',
+    'GMAIL_API_TIMEOUT',
+    'GMAIL_API_CONNECTION_FAILED',
+  ].includes(code)) {
     return 'GMAIL_CONNECTION_FAILED';
   }
   if (responseCode !== null && responseCode >= 500) return 'GMAIL_TEMPORARY_FAILURE';

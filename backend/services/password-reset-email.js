@@ -1,41 +1,100 @@
-const nodemailer = require('nodemailer');
+const { randomBytes } = require('node:crypto');
+
+const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+const OAUTH_TIMEOUT_MS = 10000;
+const GMAIL_SEND_TIMEOUT_MS = 15000;
 
 function getGmailCredentials() {
-  const user = String(process.env.GMAIL_USER || '').trim();
-  const appPassword = String(process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
-  return { user, appPassword };
+  return {
+    user: String(process.env.GMAIL_USER || '').trim(),
+    clientId: String(process.env.GMAIL_OAUTH_CLIENT_ID || '').trim(),
+    clientSecret: String(process.env.GMAIL_OAUTH_CLIENT_SECRET || '').trim(),
+    refreshToken: String(process.env.GMAIL_OAUTH_REFRESH_TOKEN || '').trim(),
+  };
 }
 
 function isGmailConfigured() {
-  const { user, appPassword } = getGmailCredentials();
-  return Boolean(user && appPassword);
+  const { user, clientId, clientSecret, refreshToken } = getGmailCredentials();
+  return Boolean(user && clientId && clientSecret && refreshToken);
 }
 
-async function sendPasswordResetEmail({ to, otp }) {
-  const { user, appPassword } = getGmailCredentials();
-  if (!user || !appPassword) {
-    const error = new Error('Gmail SMTP is not configured.');
-    error.code = 'GMAIL_NOT_CONFIGURED';
-    throw error;
+function createGmailError(message, code, responseCode) {
+  const error = new Error(message);
+  error.code = code;
+  if (Number.isInteger(responseCode)) error.responseCode = responseCode;
+  return error;
+}
+
+async function postGoogleJson(url, options, timeoutMs, errorPrefix) {
+  let response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (cause) {
+    const timedOut = cause?.name === 'TimeoutError' || cause?.name === 'AbortError';
+    throw createGmailError(
+      'Gmail request could not be completed.',
+      `${errorPrefix}_${timedOut ? 'TIMEOUT' : 'CONNECTION_FAILED'}`
+    );
   }
 
-  const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587,
-    secure: false,
-    requireTLS: true,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 20000,
-    auth: { user, pass: appPassword },
-  });
+  if (!response.ok) {
+    throw createGmailError(
+      'Gmail rejected the request.',
+      `${errorPrefix}_REJECTED`,
+      response.status
+    );
+  }
 
-  await transporter.sendMail({
-    from: { name: 'DaySync', address: user },
-    to,
-    subject: 'Your DaySync password reset code',
-    text: `DaySync password reset\n\nYour verification code is ${otp}. It expires in 5 minutes.\n\nIf you did not request a password reset, you can safely ignore this email. Do not share this code with anyone.`,
-    html: `
+  return response;
+}
+
+async function getAccessToken({ clientId, clientSecret, refreshToken }) {
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    refresh_token: refreshToken,
+    grant_type: 'refresh_token',
+  });
+  const response = await postGoogleJson(
+    OAUTH_TOKEN_URL,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    },
+    OAUTH_TIMEOUT_MS,
+    'GMAIL_OAUTH'
+  );
+
+  let tokenResponse;
+  try {
+    tokenResponse = await response.json();
+  } catch {
+    throw createGmailError('Gmail authorization response was invalid.', 'GMAIL_OAUTH_INVALID_RESPONSE');
+  }
+
+  if (typeof tokenResponse?.access_token !== 'string' || !tokenResponse.access_token) {
+    throw createGmailError('Gmail authorization response was invalid.', 'GMAIL_OAUTH_INVALID_RESPONSE');
+  }
+
+  return tokenResponse.access_token;
+}
+
+function encodeMimeBody(body) {
+  return Buffer.from(body, 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n').trimEnd();
+}
+
+function createRawEmail({ from, to, otp }) {
+  const boundary = `daysync_${randomBytes(16).toString('hex')}`;
+  const text = `DaySync password reset\n\nYour verification code is ${otp}. It expires in 5 minutes.\n\nIf you did not request a password reset, you can safely ignore this email. Do not share this code with anyone.`;
+  const html = `
       <div style="margin:0;padding:32px 16px;background:#f5f7ff;color:#17203b;font-family:Arial,sans-serif;line-height:1.5">
         <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #dbe3f5;border-radius:20px;padding:32px">
           <div style="font-size:24px;font-weight:800;letter-spacing:-.4px;color:#6255e8">DaySync</div>
@@ -45,8 +104,58 @@ async function sendPasswordResetEmail({ to, otp }) {
           <p style="margin:24px 0 0;color:#617092">This code expires in <strong style="color:#17203b">5 minutes</strong>.</p>
           <p style="margin:12px 0 0;color:#617092">If you did not request a password reset, you can safely ignore this email. Do not share this code with anyone.</p>
         </div>
-      </div>`,
-  });
+      </div>`;
+
+  const message = [
+    `From: "DaySync" <${from}>`,
+    `To: ${to}`,
+    'Subject: Your DaySync password reset code',
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeMimeBody(text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeMimeBody(html),
+    `--${boundary}--`,
+    '',
+  ].join('\r\n');
+
+  return Buffer.from(message, 'utf8').toString('base64url');
+}
+
+async function sendPasswordResetEmail({ to, otp }) {
+  const credentials = getGmailCredentials();
+  if (!isGmailConfigured()) {
+    throw createGmailError('Gmail API is not configured.', 'GMAIL_NOT_CONFIGURED');
+  }
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(credentials.user)
+    || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)
+    || !/^\d{6}$/.test(otp)) {
+    throw createGmailError('Gmail message configuration is invalid.', 'GMAIL_MESSAGE_INVALID');
+  }
+
+  const accessToken = await getAccessToken(credentials);
+  await postGoogleJson(
+    GMAIL_SEND_URL,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ raw: createRawEmail({ from: credentials.user, to, otp }) }),
+    },
+    GMAIL_SEND_TIMEOUT_MS,
+    'GMAIL_API'
+  );
 }
 
 module.exports = { isGmailConfigured, sendPasswordResetEmail };
