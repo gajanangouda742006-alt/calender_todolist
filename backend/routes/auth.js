@@ -75,6 +75,9 @@ function logPasswordResetEmailFailure(error) {
     errorName: getSafeErrorName(error),
     code,
     responseCode,
+    googleStatus: typeof error?.googleStatus === 'string' ? error.googleStatus : null,
+    googleReason: typeof error?.googleReason === 'string' ? error.googleReason : null,
+    googleMessage: typeof error?.googleMessage === 'string' ? error.googleMessage.slice(0, 500) : null,
   }));
 }
 

@@ -191,27 +191,50 @@ test('sends the existing branded OTP email through Gmail API over HTTPS', async 
   assert.match(html, /5 minutes/);
 });
 
-test('does not send an email when Gmail API rejects the request', async (t) => {
+test('logs safe structured Gmail 403 details and redacts sensitive values', async (t) => {
   setGmailEnvironment(t);
-  let sendAttempted = false;
-  t.mock.method(global, 'fetch', async (url) => {
+  const recipient = 'user@example.com';
+  const otp = '012345';
+  let rawMessage;
+  t.mock.method(global, 'fetch', async (url, options) => {
     if (url === 'https://oauth2.googleapis.com/token') {
       return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
     }
-    sendAttempted = true;
-    return new Response(JSON.stringify({ error: 'private Gmail response' }), { status: 403 });
+    rawMessage = JSON.parse(options.body).raw;
+    return new Response(JSON.stringify({
+      error: {
+        code: 403,
+        status: 'PERMISSION_DENIED',
+        message: `Denied recipient ${recipient}; OTP ${otp}; access_token=test-access-token; refresh_token=test-refresh-token; client_secret=test-client-secret; Authorization: Bearer test-access-token; password=private-password; body=${rawMessage}`,
+        errors: [{ reason: 'insufficientPermissions' }],
+      },
+    }), { status: 403 });
   });
 
   await assert.rejects(
-    sendPasswordResetEmail({ to: 'user@example.com', otp: '012345' }),
+    sendPasswordResetEmail({ to: recipient, otp }),
     (error) => {
       assert.equal(error.code, 'GMAIL_API_REJECTED');
       assert.equal(error.responseCode, 403);
-      assert.equal(error.message.includes('private Gmail response'), false);
+      assert.equal(error.googleStatus, 'PERMISSION_DENIED');
+      assert.equal(error.googleReason, 'insufficientPermissions');
+      assert.match(error.googleMessage, /Denied recipient \[redacted email\]/);
+      assert.match(error.googleMessage, /OTP \[redacted code\]/);
+      for (const sensitiveValue of [
+        recipient,
+        otp,
+        'test-access-token',
+        'test-refresh-token',
+        'test-client-secret',
+        'private-password',
+        rawMessage,
+      ]) {
+        assert.equal(error.googleMessage.includes(sensitiveValue), false);
+      }
+      assert.doesNotMatch(error.googleMessage, /Authorization:/i);
       return true;
     }
   );
-  assert.equal(sendAttempted, true);
 });
 
 test('does not send an email when Gmail OAuth rejects the refresh token', async (t) => {

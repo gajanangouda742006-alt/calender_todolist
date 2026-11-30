@@ -26,7 +26,61 @@ function createGmailError(message, code, responseCode) {
   return error;
 }
 
-async function postGoogleJson(url, options, timeoutMs, errorPrefix) {
+function sanitizeGoogleEnum(value, expression, sensitiveValues) {
+  if (typeof value !== 'string' || !expression.test(value) || /\b\d{6}\b/.test(value)) return null;
+  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value)) return null;
+  if (sensitiveValues.some((secret) => typeof secret === 'string' && secret && (secret.includes(value) || value.includes(secret)))) {
+    return null;
+  }
+  return value;
+}
+
+function sanitizeGoogleMessage(value, sensitiveValues) {
+  if (typeof value !== 'string') return null;
+
+  let message = value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
+    .replace(/\b\d{6}\b/g, '[redacted code]');
+  for (const sensitiveValue of sensitiveValues) {
+    if (typeof sensitiveValue === 'string' && sensitiveValue) {
+      message = message.split(sensitiveValue).join('[redacted]');
+    }
+  }
+
+  return message
+    .replace(/\bauthorization\s*[:=]\s*(?:Bearer\s+)?[^\s,;]+/gi, 'authorization=[redacted]')
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+    .replace(/\b(access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|password)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1=[redacted]')
+    .replace(/\s{2,}/g, ' ')
+    .slice(0, 500);
+}
+
+async function getGoogleErrorDetails(response, sensitiveValues) {
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    return {
+      googleStatus: null,
+      googleReason: null,
+      googleMessage: null,
+    };
+  }
+
+  const googleError = payload?.error;
+  const reason = Array.isArray(googleError?.errors)
+    ? googleError.errors.find((item) => typeof item?.reason === 'string')?.reason
+    : null;
+
+  return {
+    googleStatus: sanitizeGoogleEnum(googleError?.status, /^[A-Z][A-Z0-9_]{0,63}$/, sensitiveValues),
+    googleReason: sanitizeGoogleEnum(reason, /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/, sensitiveValues),
+    googleMessage: sanitizeGoogleMessage(googleError?.message, sensitiveValues),
+  };
+}
+
+async function postGoogleJson(url, options, timeoutMs, errorPrefix, sensitiveValues = []) {
   let response;
   try {
     response = await fetch(url, {
@@ -42,11 +96,15 @@ async function postGoogleJson(url, options, timeoutMs, errorPrefix) {
   }
 
   if (!response.ok) {
-    throw createGmailError(
+    const error = createGmailError(
       'Gmail rejected the request.',
       `${errorPrefix}_REJECTED`,
       response.status
     );
+    if (errorPrefix === 'GMAIL_API' && response.status === 403) {
+      Object.assign(error, await getGoogleErrorDetails(response, sensitiveValues));
+    }
+    throw error;
   }
 
   return response;
@@ -142,6 +200,7 @@ async function sendPasswordResetEmail({ to, otp }) {
   }
 
   const accessToken = await getAccessToken(credentials);
+  const raw = createRawEmail({ from: credentials.user, to, otp });
   await postGoogleJson(
     GMAIL_SEND_URL,
     {
@@ -151,10 +210,11 @@ async function sendPasswordResetEmail({ to, otp }) {
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ raw: createRawEmail({ from: credentials.user, to, otp }) }),
+      body: JSON.stringify({ raw }),
     },
     GMAIL_SEND_TIMEOUT_MS,
-    'GMAIL_API'
+    'GMAIL_API',
+    [credentials.user, credentials.clientId, credentials.clientSecret, credentials.refreshToken, accessToken, to, otp, raw]
   );
 }
 

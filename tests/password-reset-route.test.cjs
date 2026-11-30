@@ -107,12 +107,20 @@ test('returns a safe failure and invalidates the OTP when Gmail delivery fails',
   const email = 'registered-test@example.com';
   let updateCount = 0;
   let cleanupUpdate;
+  let rawMessage;
   mockResetRequest(t, {
     email,
-    sendGmailResponse: async () => new Response(
-      JSON.stringify({ error: 'private Gmail response' }),
-      { status: 403 }
-    ),
+    sendGmailResponse: async (options) => {
+      rawMessage = JSON.parse(options.body).raw;
+      return new Response(JSON.stringify({
+        error: {
+          code: 403,
+          status: 'PERMISSION_DENIED',
+          message: `Denied recipient ${email}; OTP 654321; access_token=test-access-token; refresh_token=test-refresh-token; client_secret=test-client-secret; Authorization: Bearer test-access-token; password=private-password; body=${rawMessage}`,
+          errors: [{ reason: 'insufficientPermissions' }],
+        },
+      }), { status: 403 });
+    },
     updateOne: async (filter, update) => {
       updateCount += 1;
       if (filter._id) cleanupUpdate = update;
@@ -139,8 +147,23 @@ test('returns a safe failure and invalidates the OTP when Gmail delivery fails',
     assert.equal(updateCount, 2);
     assert.equal(cleanupUpdate.$set.otpHash, null);
     assert.ok(logLines.some((line) => line.includes('GMAIL_API_REJECTED') && line.includes('403')));
-    assert.equal(logLines.join(' ').includes('private Gmail response'), false);
-    assert.equal(logLines.join(' ').includes(email), false);
+    const logs = logLines.join(' ');
+    assert.match(logs, /"googleStatus":"PERMISSION_DENIED"/);
+    assert.match(logs, /"googleReason":"insufficientPermissions"/);
+    assert.match(logs, /Denied recipient \[redacted email\]/);
+    assert.match(logs, /OTP \[redacted code\]/);
+    for (const sensitiveValue of [
+      email,
+      '654321',
+      'test-access-token',
+      'test-refresh-token',
+      'test-client-secret',
+      'private-password',
+      rawMessage,
+    ]) {
+      assert.equal(logs.includes(sensitiveValue), false);
+    }
+    assert.doesNotMatch(logs, /Authorization:/i);
   });
 });
 
