@@ -15,6 +15,7 @@ const dashboardRoutes = require('./backend/routes/dashboard');
 
 
 const app = express();
+app.set('trust proxy', process.env.NODE_ENV === 'production' ? 1 : false);
 const preferredPorts = [Number(process.env.PORT) || 9090, 9091, 9200, 9300, 9400];
 
 const allowedOrigins = new Set([
