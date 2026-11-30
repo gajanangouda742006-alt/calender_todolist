@@ -13863,3 +13863,18 @@ body.keyboard-open .entry-modal-backdrop[data-entry-modal-portal="true"] .entry-
   max-height: calc(var(--sahra-visual-height, 100dvh) - 16px) !important;
   margin: 0 auto !important;
 }
+
+/* DaySync: fix Progress Back button tap in Android/iOS WebView */
+@media (max-width: 760px) {
+  #app > .dashboard-screen > .dashboard-topbar.page-fixed-header
+  > .month-picker-wrapper {
+    z-index: 1 !important;
+  }
+
+  #app > .dashboard-screen > .dashboard-topbar.page-fixed-header
+  > .back-button[data-action="back-home"] {
+    position: absolute !important;
+    z-index: 6 !important;
+    pointer-events: auto !important;
+  }
+}

@@ -118,6 +118,24 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+const passwordResetSchema = new mongoose.Schema(
+  {
+    email: { type: String, required: true, lowercase: true, trim: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    otpHash: { type: String, default: null, select: false },
+    expiresAt: { type: Date, default: null },
+    attempts: { type: Number, default: 0 },
+    requestCount: { type: Number, default: 0 },
+    requestWindowStartedAt: { type: Date, default: new Date(0) },
+    lastRequestedAt: { type: Date, default: new Date(0) },
+    verifiedTokenHash: { type: String, default: null, select: false },
+    verifiedExpiresAt: { type: Date, default: null },
+    deleteAt: { type: Date, required: true, expires: 0 },
+  },
+  { collection: 'passwordResets' }
+);
+passwordResetSchema.index({ email: 1 }, { unique: true });
+
 
 // ==========================================
 // EVENT SCHEMA
@@ -678,6 +696,9 @@ const assistantActionReceiptSchema = new mongoose.Schema(
 
 const User = mongoose.model('User', userSchema);
 
+const PasswordReset = mongoose.models.PasswordReset
+  || mongoose.model('PasswordReset', passwordResetSchema);
+
 const Event = mongoose.model('Event', eventSchema);
 
 const Task = mongoose.model('Task', taskSchema);
@@ -779,6 +800,7 @@ const FocusSession = mongoose.models.FocusSession || mongoose.model('FocusSessio
 // ==========================================
 module.exports = {
   User,
+  PasswordReset,
   Event,
   Task,
   Mood,

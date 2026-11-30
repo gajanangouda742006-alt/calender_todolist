@@ -19,6 +19,11 @@
       form { display:grid; gap:14px; } .pane[hidden] { display:none; } label { display:grid; gap:7px; color:var(--muted); font-size:.88rem; font-weight:700; } input { width:100%; min-height:48px; padding:12px 13px; border:1px solid var(--line); border-radius:13px; color:var(--ink); background:var(--field); font:inherit; outline:none; transition:border-color .16s,box-shadow .16s; } input:focus { border-color:#8177ed; box-shadow:0 0 0 4px rgba(110,97,232,.18); } input::placeholder { color:var(--muted); opacity:.8; } input[aria-invalid="true"] { border-color:var(--danger); box-shadow:0 0 0 3px rgba(255,124,154,.12); }
       .password-field { position:relative; } .password-field input { padding-right:74px; } .show-password { position:absolute; right:8px; bottom:7px; min-height:34px; border:0; border-radius:9px; padding:7px 9px; background:transparent; color:var(--primary-2); font:800 .78rem inherit; cursor:pointer; } :root[data-theme="light"] .show-password { color:var(--primary); }
       .primary-btn { min-height:50px; border:0; border-radius:14px; padding:13px 16px; cursor:pointer; color:#fff; font:800 1rem inherit; background:linear-gradient(135deg,var(--primary),var(--primary-2)); box-shadow:0 12px 22px rgba(78,85,211,.24); } .primary-btn:active:not(:disabled) { transform:translateY(1px); } .primary-btn:disabled { cursor:not-allowed; opacity:.55; box-shadow:none; }
+      button { touch-action:manipulation; -webkit-tap-highlight-color:transparent; } form[hidden] { display:none; }
+      .text-btn { min-height:40px; border:0; padding:8px 4px; background:transparent; color:var(--primary-2); font:700 .9rem inherit; cursor:pointer; } :root[data-theme="light"] .text-btn { color:var(--primary); }
+      .secondary-btn { min-height:44px; border:1px solid var(--line); border-radius:12px; padding:10px 14px; background:transparent; color:var(--ink); font:700 .9rem inherit; cursor:pointer; }
+      .form-actions { display:grid; gap:8px; }
+      .pane[data-pane="forgot"] h2 { margin:0; font-size:1.45rem; letter-spacing:-.03em; }
       .status { min-height:20px; margin-top:14px; color:var(--muted); font-size:.88rem; line-height:1.4; } .status.error { color:var(--danger); } .status.success { color:var(--success); }
       :root[data-sahra-native="true"] body { padding-top:calc(24px + env(safe-area-inset-top)); padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
       @media (max-width:360px) { .auth-shell { padding:22px 16px 18px; border-radius:22px; } body { padding-inline:10px; } }
@@ -38,6 +43,7 @@
           <label>Password<span class="password-field"><input name="password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /><button class="show-password" type="button" aria-label="Show password">Show</button></span></label>
           <button class="primary-btn" type="submit">Sign in</button>
         </form>
+        <button id="forgotPasswordLink" class="text-btn" type="button">Forgot password?</button>
       </section>
 
       <section class="pane" data-pane="signup" hidden>
@@ -48,6 +54,28 @@
           <button class="primary-btn" type="submit">Create account</button>
         </form>
       </section>
+      <section class="pane" data-pane="forgot" hidden>
+        <h2 id="resetTitle">Reset your password</h2>
+        <p id="resetSubtitle" class="subtitle">Enter the email address linked to your account.</p>
+        <form id="resetRequestForm" data-reset-step="email">
+          <label>Email<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required /></label>
+          <button class="primary-btn" type="submit">Send verification code</button>
+        </form>
+        <form id="verifyOtpForm" data-reset-step="otp" hidden>
+          <label>Six-digit verification code<input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required /></label>
+          <div class="form-actions">
+            <button class="primary-btn" type="submit">Verify code</button>
+            <button id="resendOtpButton" class="secondary-btn" type="button">Resend code</button>
+            <button id="changeResetEmailButton" class="text-btn" type="button">Use a different email</button>
+          </div>
+        </form>
+        <form id="newPasswordForm" data-reset-step="password" hidden>
+          <label>New password<span class="password-field"><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="At least 8 characters" required /><button class="show-password" type="button" aria-label="Show password">Show</button></span></label>
+          <label>Confirm password<span class="password-field"><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="Enter your new password again" required /><button class="show-password" type="button" aria-label="Show password">Show</button></span></label>
+          <button class="primary-btn" type="submit">Reset password</button>
+        </form>
+        <button id="returnToLoginButton" class="text-btn" type="button">Back to sign in</button>
+      </section>
       <p id="status" class="status" aria-live="polite"></p>
     </main>
     <script src="/app-config.js"></script>
@@ -55,6 +83,13 @@
       const statusBox = document.getElementById('status');
       const panes = [...document.querySelectorAll('.pane')];
       const tabs = [...document.querySelectorAll('.tab')];
+      const authTabs = document.getElementById('authTabs');
+      const resetForms = [...document.querySelectorAll('[data-reset-step]')];
+      let resetEmail = '';
+      let resetToken = '';
+      let resendSeconds = 0;
+      let resendTimer = null;
+      let resendInFlight = false;
 
       function setStatus(message, type = '') { statusBox.textContent = message; statusBox.className = `status ${type}`; }
       function validateForm(form) {
@@ -77,8 +112,56 @@
       function showPane(name) {
         panes.forEach((pane) => pane.hidden = pane.dataset.pane !== name);
         tabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.pane === name));
+        authTabs.hidden = name === 'forgot';
         setStatus('');
-        document.querySelector(`.pane[data-pane="${name}"] input`)?.focus();
+        if (name !== 'forgot') document.querySelector(`.pane[data-pane="${name}"] input`)?.focus();
+      }
+      function showResetStep(step) {
+        resetForms.forEach((form) => form.hidden = form.dataset.resetStep !== step);
+        const titles = {
+          email: ['Reset your password', 'Enter the email address linked to your account.'],
+          otp: ['Check your email', 'Enter the six-digit code. If an account exists for that email, the code will arrive shortly.'],
+          password: ['Choose a new password', 'Your verification is complete. Set a new password for your account.'],
+        };
+        document.getElementById('resetTitle').textContent = titles[step][0];
+        document.getElementById('resetSubtitle').textContent = titles[step][1];
+        const visibleInput = resetForms.find((form) => !form.hidden)?.querySelector('input');
+        visibleInput?.focus();
+      }
+      function clearResetFlow() {
+        if (resendTimer) clearInterval(resendTimer);
+        resendTimer = null;
+        resendSeconds = 0;
+        resendInFlight = false;
+        resetEmail = '';
+        resetToken = '';
+        resetForms.forEach((form) => {
+          form.reset();
+          delete form.dataset.submitting;
+          form.querySelector('[type="submit"]').disabled = false;
+        });
+        const resendButton = document.getElementById('resendOtpButton');
+        resendButton.disabled = false;
+        resendButton.textContent = 'Resend code';
+        showResetStep('email');
+      }
+      function startResendCooldown() {
+        if (resendTimer) clearInterval(resendTimer);
+        resendSeconds = 60;
+        const button = document.getElementById('resendOtpButton');
+        button.disabled = true;
+        button.textContent = `Resend in ${resendSeconds}s`;
+        resendTimer = setInterval(() => {
+          resendSeconds -= 1;
+          if (resendSeconds <= 0) {
+            clearInterval(resendTimer);
+            resendTimer = null;
+            button.disabled = resendInFlight;
+            button.textContent = 'Resend code';
+            return;
+          }
+          button.textContent = `Resend in ${resendSeconds}s`;
+        }, 1000);
       }
       async function request(path, body) {
         const response = await fetch(getApiUrl(path), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
@@ -103,6 +186,26 @@
       function queueIntroAfterAuth() { try { sessionStorage.setItem('sahra:play-intro-after-auth', '1'); } catch (_error) {} }
 
       document.querySelectorAll('button[data-pane]').forEach((button) => button.addEventListener('click', () => showPane(button.dataset.pane)));
+      document.getElementById('forgotPasswordLink').addEventListener('click', () => {
+        clearResetFlow();
+        showPane('forgot');
+        showResetStep('email');
+      });
+      document.getElementById('returnToLoginButton').addEventListener('click', () => {
+        clearResetFlow();
+        showPane('login');
+      });
+      document.getElementById('changeResetEmailButton').addEventListener('click', () => {
+        resetToken = '';
+        if (resendTimer) clearInterval(resendTimer);
+        resendTimer = null;
+        resendSeconds = 0;
+        const resendButton = document.getElementById('resendOtpButton');
+        resendButton.disabled = false;
+        resendButton.textContent = 'Resend code';
+        showResetStep('email');
+        setStatus('');
+      });
       document.querySelectorAll('input').forEach((input) => input.addEventListener('input', () => input.removeAttribute('aria-invalid')));
       document.querySelectorAll('.show-password').forEach((button) => button.addEventListener('click', () => {
         const input = button.parentElement.querySelector('input');
@@ -114,12 +217,13 @@
 
       document.getElementById('loginForm').addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (!validateForm(event.currentTarget)) return;
-        if (event.currentTarget.dataset.submitting === 'true') return;
-        event.currentTarget.dataset.submitting = 'true';
-        const submitButton = event.currentTarget.querySelector('[type="submit"]');
+        const formElement = event.currentTarget;
+        if (!validateForm(formElement)) return;
+        if (formElement.dataset.submitting === 'true') return;
+        formElement.dataset.submitting = 'true';
+        const submitButton = formElement.querySelector('[type="submit"]');
         submitButton.disabled = true;
-        const form = new FormData(event.currentTarget);
+        const form = new FormData(formElement);
         try {
           setStatus('Signing in…');
           const data = await request('/api/auth/login',{ email:String(form.get('email')).trim().toLowerCase(), password:form.get('password') });
@@ -136,19 +240,21 @@
           } else {
             setStatus(error.message,'error');
           }
+        } finally {
           submitButton.disabled = false;
-          delete event.currentTarget.dataset.submitting;
+          delete formElement.dataset.submitting;
         }
       });
 
       document.getElementById('signupForm').addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (!validateForm(event.currentTarget)) return;
-        if (event.currentTarget.dataset.submitting === 'true') return;
-        event.currentTarget.dataset.submitting = 'true';
-        const submitButton = event.currentTarget.querySelector('[type="submit"]');
+        const formElement = event.currentTarget;
+        if (!validateForm(formElement)) return;
+        if (formElement.dataset.submitting === 'true') return;
+        formElement.dataset.submitting = 'true';
+        const submitButton = formElement.querySelector('[type="submit"]');
         submitButton.disabled = true;
-        const form = new FormData(event.currentTarget);
+        const form = new FormData(formElement);
         try {
           setStatus('Creating account…');
           const data = await request('/api/auth/register',{
@@ -166,8 +272,117 @@
           } else {
             setStatus(error.message,'error');
           }
+        } finally {
           submitButton.disabled = false;
-          delete event.currentTarget.dataset.submitting;
+          delete formElement.dataset.submitting;
+        }
+      });
+
+      document.getElementById('resetRequestForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formElement = event.currentTarget;
+        if (!validateForm(formElement) || formElement.dataset.submitting === 'true') return;
+        formElement.dataset.submitting = 'true';
+        const submitButton = formElement.querySelector('[type="submit"]');
+        submitButton.disabled = true;
+        try {
+          const form = new FormData(formElement);
+          resetEmail = String(form.get('email')).trim().toLowerCase();
+          setStatus('Requesting verification code…');
+          await request('/api/auth/password-reset/request', { email: resetEmail });
+          showResetStep('otp');
+          startResendCooldown();
+          setStatus('If an account exists for that email, a verification code will be sent.');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        } finally {
+          submitButton.disabled = false;
+          delete formElement.dataset.submitting;
+        }
+      });
+
+      document.getElementById('verifyOtpForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formElement = event.currentTarget;
+        if (!validateForm(formElement) || formElement.dataset.submitting === 'true') return;
+        formElement.dataset.submitting = 'true';
+        const submitButton = formElement.querySelector('[type="submit"]');
+        submitButton.disabled = true;
+        try {
+          const form = new FormData(formElement);
+          setStatus('Verifying code…');
+          const data = await request('/api/auth/password-reset/verify', {
+            email: resetEmail,
+            otp: String(form.get('otp')).trim(),
+          });
+          resetToken = data.resetToken;
+          showResetStep('password');
+          setStatus('Code verified. Choose a new password.', 'success');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        } finally {
+          submitButton.disabled = false;
+          delete formElement.dataset.submitting;
+        }
+      });
+
+      document.getElementById('resendOtpButton').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (resendInFlight || resendSeconds > 0) return;
+        resendInFlight = true;
+        button.disabled = true;
+        try {
+          setStatus('Requesting another verification code…');
+          await request('/api/auth/password-reset/request', { email: resetEmail });
+          startResendCooldown();
+          setStatus('If an account exists for that email, a new verification code will be sent.');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        } finally {
+          resendInFlight = false;
+          if (resendSeconds === 0) button.disabled = false;
+        }
+      });
+
+      document.getElementById('newPasswordForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formElement = event.currentTarget;
+        if (!validateForm(formElement) || formElement.dataset.submitting === 'true') return;
+        const form = new FormData(formElement);
+        const newPassword = String(form.get('newPassword'));
+        const confirmPassword = String(form.get('confirmPassword'));
+        if (newPassword !== confirmPassword) {
+          setStatus('Passwords do not match.', 'error');
+          formElement.elements.confirmPassword.setAttribute('aria-invalid', 'true');
+          formElement.elements.confirmPassword.focus();
+          return;
+        }
+        if (new TextEncoder().encode(newPassword).length > 72) {
+          setStatus('Password must be 8 to 72 bytes.', 'error');
+          formElement.elements.newPassword.setAttribute('aria-invalid', 'true');
+          formElement.elements.newPassword.focus();
+          return;
+        }
+        formElement.dataset.submitting = 'true';
+        const submitButton = formElement.querySelector('[type="submit"]');
+        submitButton.disabled = true;
+        try {
+          setStatus('Updating your password…');
+          const data = await request('/api/auth/password-reset/complete', {
+            email: resetEmail,
+            resetToken,
+            newPassword,
+          });
+          const loginEmail = resetEmail;
+          clearResetFlow();
+          document.querySelector('#loginForm [name="email"]').value = loginEmail;
+          showPane('login');
+          setStatus(data.message, 'success');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        } finally {
+          submitButton.disabled = false;
+          delete formElement.dataset.submitting;
         }
       });
     </script>
