@@ -78,6 +78,17 @@ function logPasswordResetEmailFailure(error) {
   }));
 }
 
+function getPasswordResetDeliveryCode(error) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  const responseCode = Number.isInteger(error?.responseCode) ? error.responseCode : null;
+  if (code === 'EAUTH' || responseCode === 534 || responseCode === 535) return 'GMAIL_AUTH_FAILED';
+  if (['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNRESET', 'ENOTFOUND', 'ECONNREFUSED'].includes(code)) {
+    return 'GMAIL_CONNECTION_FAILED';
+  }
+  if (responseCode !== null && responseCode >= 500) return 'GMAIL_TEMPORARY_FAILURE';
+  return 'GMAIL_DELIVERY_FAILED';
+}
+
 function generateToken(user) {
   return jwt.sign(
     { id: user._id.toString(), email: user.email, name: user.name, emailVerified: true },
@@ -231,7 +242,7 @@ router.post('/password-reset/request', passwordResetRequestRateLimit, async (req
         }
         return res.status(503).json({
           message: 'Password reset is temporarily unavailable. Please try again later.',
-          code: 'PASSWORD_RESET_UNAVAILABLE',
+          code: getPasswordResetDeliveryCode(error),
         });
       }
     }

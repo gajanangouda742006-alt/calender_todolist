@@ -117,7 +117,7 @@ test('returns a safe failure and invalidates the OTP when Gmail delivery fails',
     const body = await response.json();
 
     assert.equal(response.status, 503);
-    assert.equal(body.code, 'PASSWORD_RESET_UNAVAILABLE');
+    assert.equal(body.code, 'GMAIL_AUTH_FAILED');
     assert.equal(body.message.includes('private SMTP response'), false);
     assert.equal(updateCount, 2);
     assert.equal(cleanupUpdate.$set.otpHash, null);
