@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
+require('dotenv').config({ path: path.join(root, '.env') });
 const iosDir = path.join(root, 'ios');
 const plistPath = path.join(iosDir, 'App', 'App', 'Info.plist');
 

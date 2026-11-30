@@ -163,12 +163,30 @@
           button.textContent = `Resend in ${resendSeconds}s`;
         }, 1000);
       }
+      function logApiFailure(kind, path, status) {
+        if (window.SAHRA_API_DEBUG !== true) return;
+        console.warn('[DaySync API]', { kind, method:'POST', path, status:status || null });
+      }
       async function request(path, body) {
-        const response = await fetch(getApiUrl(path), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        let response;
+        try {
+          response = await fetch(getApiUrl(path), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        } catch (_error) {
+          logApiFailure('network', path);
+          const error = new Error('Could not connect to DaySync. Check your internet connection and try again.');
+          error.kind = 'network';
+          throw error;
+        }
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-          const error = new Error(data.message || 'Request failed.');
+          const kind = response.status >= 500 ? 'server' : 'http';
+          logApiFailure(kind, path, response.status);
+          const error = new Error(kind === 'server'
+            ? 'DaySync is temporarily unavailable. Please try again later.'
+            : data.message || 'Request failed. Please try again.');
           error.code = data.code;
+          error.kind = kind;
+          error.status = response.status;
           throw error;
         }
         return data;

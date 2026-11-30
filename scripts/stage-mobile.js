@@ -3,6 +3,7 @@ const path = require('node:path');
 const { build } = require('esbuild');
 
 const root = path.resolve(__dirname, '..');
+require('dotenv').config({ path: path.join(root, '.env') });
 const webDir = path.join(root, 'www');
 const marker = path.join(webDir, '.sahra-mobile-generated');
 const apiBase = process.env.SAHRA_API_BASE_URL;
@@ -83,6 +84,7 @@ fs.rmSync(fallbackDir, { recursive: true, force: true });
 const config = [
   `window.SAHRA_API_BASE_URL = ${JSON.stringify(apiOrigin)};`,
   'window.SAHRA_IS_NATIVE = true;',
+  `window.SAHRA_API_DEBUG = ${process.env.SAHRA_API_DEBUG === 'true'};`,
   `document.documentElement.dataset.sahraNative = 'true';`,
   '',
 ].join('\n');
