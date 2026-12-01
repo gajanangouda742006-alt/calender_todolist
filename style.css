@@ -13174,7 +13174,7 @@ body.theme-light #app .sahra-confirm-box .sahra-confirm-message {
   :root {
     --daysync-pinned-header-height: 72px;
     --daysync-pinned-header-top-gap: 6px;
-    --daysync-pinned-header-content-space: calc(env(safe-area-inset-top, 0px) + 88px);
+    --daysync-pinned-header-content-space: 84px;
     --daysync-pinned-header-width: 402px;
   }
 
@@ -13558,7 +13558,7 @@ body.theme-light #app .sahra-confirm-box .sahra-confirm-message {
   }
 
   #app > .assistant-screen {
-    padding-top: var(--daysync-pinned-header-content-space) !important;
+    padding-top: calc(env(safe-area-inset-top, 0px) + var(--daysync-pinned-header-content-space)) !important;
     overflow: hidden !important;
   }
 
