@@ -147,8 +147,8 @@ async function configureNotificationTapHandling() {
   }
 
   if (window.Capacitor.getPlatform() === 'android') {
-    try {
-      await LocalNotifications.createChannel({
+    const channels = [
+      {
         id: 'daysync-reminders',
         name: 'DaySync reminders',
         description: 'Task and calendar reminders from DaySync',
@@ -156,10 +156,8 @@ async function configureNotificationTapHandling() {
         visibility: 1,
         sound: 'default',
         vibration: true,
-      });
-    } catch (error) { console.warn('Could not create DaySync reminders channel:', error.message); }
-    try {
-      await LocalNotifications.createChannel({
+      },
+      {
         id: 'daysync-clock-alarm',
         name: 'DaySync Alarm Clock',
         description: 'Wake-up and scheduled alarms from DaySync',
@@ -168,10 +166,8 @@ async function configureNotificationTapHandling() {
         sound: 'default',
         vibration: true,
         lights: true,
-      });
-    } catch (error) { console.warn('Could not create Alarm Clock channel:', error.message); }
-    try {
-      await LocalNotifications.createChannel({
+      },
+      {
         id: 'daysync-clock-alarm-v3',
         name: 'DaySync Alarm Clock (custom sound)',
         description: 'Scheduled DaySync alarm sound and vibration',
@@ -180,10 +176,8 @@ async function configureNotificationTapHandling() {
         sound: 'daysync_alarm.wav',
         vibration: true,
         lights: true,
-      });
-    } catch (error) { console.warn('Could not create sound-enabled Alarm Clock channel:', error.message); }
-    try {
-      await LocalNotifications.createChannel({
+      },
+      {
         id: 'daysync-focus-alarm',
         name: 'DaySync Focus Timer (custom sound)',
         description: 'Focus session completion alarm',
@@ -192,8 +186,15 @@ async function configureNotificationTapHandling() {
         sound: 'daysync_alarm.wav',
         vibration: true,
         lights: true,
-      });
-    } catch (error) { console.warn('Could not create Focus Timer alarm channel:', error.message); }
+      },
+    ];
+    await Promise.all(channels.map(async (channel) => {
+      try {
+        await LocalNotifications.createChannel(channel);
+      } catch (error) {
+        console.warn(`Could not create notification channel ${channel.id}:`, error.message);
+      }
+    }));
   }
 
   await LocalNotifications.addListener('localNotificationActionPerformed', (action) => {

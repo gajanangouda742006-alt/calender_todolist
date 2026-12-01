@@ -9,7 +9,7 @@ function escapeHtml(value = '') {
 
 export function renderAssistantPage(state = {}) {
   const messages = Array.isArray(state.assistantMessages) && state.assistantMessages.length ? state.assistantMessages : [
-    { role: 'assistant', text: "I'm Sahra, your AI assistant. I can help you manage tasks, events, and your progress." },
+    { role: 'assistant', text: "Hi! I'm Sahra. How can I help you today?" },
   ];
   const disabled = state.assistantLoading ? 'disabled' : '';
   const userInitial = String(state.user?.name || 'Sahra').match(/[A-Za-z]/)?.[0]?.toUpperCase() || 'S';

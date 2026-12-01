@@ -18,6 +18,7 @@ const {
   createNetworkError,
   createHttpError,
 } = require('../frontend/api-diagnostics');
+const { createRequestClient } = require('../frontend/auth-api');
 
 test('serializes safe HTTP diagnostics without logging personal or secret values', () => {
   const email = 'person@example.com';
@@ -89,7 +90,47 @@ test('distinguishes network errors, timeouts, and HTTP server errors', () => {
   assert.equal(timeoutLog.status, null);
   assert.equal(serverError.kind, 'server');
   assert.equal(serverError.status, 503);
-  assert.equal(serverError.message, 'DaySync is temporarily unavailable. Please try again later.');
+  assert.equal(serverError.message, 'DaySync server error (HTTP 503). Please try again later.');
+  assert.equal(createHttpError(502, null).message, 'DaySync server error (HTTP 502). Please try again later.');
+  assert.equal(createHttpError(503, { code: 'GMAIL_AUTH_FAILED' }).message,
+    'Password reset could not authenticate with the email service. Please try again later.');
+});
+
+test('constructs the OTP request and uses mocked success and delivery-failure responses', async () => {
+  const calls = [];
+  const responses = [
+    new Response(JSON.stringify({ message: 'If an account exists, a code has been sent.' }), { status: 200 }),
+    new Response(JSON.stringify({ code: 'GMAIL_AUTH_FAILED', message: 'private server detail' }), { status: 503 }),
+  ];
+  const client = createRequestClient({
+    baseUrl: 'https://calender-todolist.onrender.com/',
+    diagnostics: { ...require('../frontend/api-diagnostics') },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return responses.shift();
+    },
+    timeoutMs: 1000,
+  });
+  const requestBody = { email: 'daysync-test@example.invalid' };
+
+  const success = await client.request('/api/auth/password-reset/request', requestBody);
+  assert.match(success.message, /code has been sent/);
+  assert.equal(calls[0].url, 'https://calender-todolist.onrender.com/api/auth/password-reset/request');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.equal(calls[0].options.headers['Content-Type'], 'application/json');
+  assert.equal(calls[0].options.body, JSON.stringify(requestBody));
+  assert.ok(calls[0].options.signal instanceof AbortSignal);
+
+  await assert.rejects(
+    client.request('/api/auth/password-reset/request', requestBody),
+    (error) => {
+      assert.equal(error.status, 503);
+      assert.equal(error.code, 'GMAIL_AUTH_FAILED');
+      assert.equal(error.message, 'Password reset could not authenticate with the email service. Please try again later.');
+      assert.equal(error.message.includes('private server detail'), false);
+      return true;
+    }
+  );
 });
 
 test('creates six-digit OTPs and stores a one-way keyed digest', () => {

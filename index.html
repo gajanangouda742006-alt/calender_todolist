@@ -31,15 +31,14 @@
 <meta name="mobile-web-app-capable" content="yes" />
   </head>
   <body>
-    <div id="app-startup-intro" class="startup-intro" aria-hidden="true" hidden>
-      <video muted playsinline preload="none" poster="./assets/intro-poster.jpeg">
+    <div id="app-startup-intro" class="startup-intro" aria-hidden="false">
+      <video muted playsinline preload="none">
         <source src="./assets/app-intro.mp4" type="video/mp4" />
       </video>
     </div>
     <div class="mobile-frame">
       <main id="app" aria-live="polite">
         <div class="daysync-boot-shell" role="status" aria-live="polite">
-          <img src="./images/DaySync-192.png" width="48" height="48" alt="" />
           <strong>DaySync</strong>
           <span>Opening your planner…</span>
           <span class="daysync-boot-spinner" aria-hidden="true"></span>
@@ -100,35 +99,37 @@
   intro.setAttribute('aria-hidden', 'false');
   video.muted = true;
   video.playsInline = true;
-  video.preload = 'auto';
   video.removeAttribute('autoplay');
-  try { video.currentTime = 0; } catch (_error) {}
 
   let finished = false;
   let fallbackTimer;
+  const onPlaying = () => intro.classList.add('is-playing');
   const finish = () => {
     if (finished) return;
     finished = true;
     window.clearTimeout(fallbackTimer);
     video.removeEventListener('ended', finish);
     video.removeEventListener('error', finish);
+    video.removeEventListener('playing', onPlaying);
     intro.classList.add('is-exiting');
     window.setTimeout(() => {
       video.pause();
+      const source = video.querySelector('source');
+      if (source) source.removeAttribute('src');
+      video.removeAttribute('src');
+      video.load();
       intro.hidden = true;
       intro.setAttribute('aria-hidden', 'true');
       intro.classList.remove('is-playing', 'is-exiting');
-      try { video.currentTime = 0; } catch (_error) {}
     }, 650);
   };
 
   fallbackTimer = window.setTimeout(finish, 6000);
-  video.addEventListener('playing', () => intro.classList.add('is-playing'), { once: true });
+  video.addEventListener('playing', onPlaying, { once: true });
   video.addEventListener('ended', finish, { once: true });
   video.addEventListener('error', finish, { once: true });
 
   try {
-    video.load();
     const playback = video.play();
     if (playback && typeof playback.catch === 'function') {
       playback.catch((error) => {

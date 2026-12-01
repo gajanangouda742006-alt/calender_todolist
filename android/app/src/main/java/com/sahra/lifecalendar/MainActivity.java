@@ -12,10 +12,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DaySyncSettingsPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // Keep Android's real status bar visible outside the WebView. Start in
-        // the DaySync dark-theme state (white system icons); the existing
-        // Capacitor StatusBar integration switches icon contrast at runtime
-        // when the user selects Light mode.
+        // Keep Android's real status bar visible. Capacitor applies the
+        // edge-to-edge overlay and theme-specific icon contrast at runtime.
         Window window = getWindow();
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         WindowCompat.setDecorFitsSystemWindows(window, true);

@@ -80,6 +80,7 @@ copyStageSource('assets/app-intro.mp4');
 copyStageSource('assets/intro-poster.jpeg', 'assets/intro-poster.jpeg', false);
 copyStageSource('images/DaySync.png', 'assets/intro-poster.png');
 copyStageSource('frontend/api-diagnostics.js', 'api-diagnostics.js');
+copyStageSource('frontend/auth-api.js', 'auth-api.js');
 fs.rmSync(fallbackDir, { recursive: true, force: true });
 
 const config = [

@@ -73,11 +73,21 @@
   }
 
   function createHttpError(status, data) {
+    const responseData = data && typeof data === 'object' ? data : {};
     const kind = status >= 500 ? 'server' : 'http';
-    const result = new Error(kind === 'server'
-      ? 'DaySync is temporarily unavailable. Please try again later.'
-      : data.message || 'Request failed. Please try again.');
-    result.code = data.code;
+    const serverMessages = {
+      PASSWORD_RESET_UNAVAILABLE: 'Password reset is not available right now. Please try again later.',
+      PASSWORD_RESET_FAILED: 'Password reset could not be started. Please try again later.',
+      GMAIL_AUTH_FAILED: 'Password reset could not authenticate with the email service. Please try again later.',
+      GMAIL_CONNECTION_FAILED: 'Password reset could not connect to the email service. Please try again later.',
+      GMAIL_TEMPORARY_FAILURE: 'The email service is temporarily unavailable. Please try again later.',
+      GMAIL_DELIVERY_FAILED: 'The verification email could not be sent. Please try again later.',
+    };
+    const message = kind === 'server'
+      ? serverMessages[responseData.code] || `DaySync server error (HTTP ${status}). Please try again later.`
+      : responseData.message || 'Request failed. Please try again.';
+    const result = new Error(message);
+    result.code = responseData.code;
     result.kind = kind;
     result.status = status;
     return result;

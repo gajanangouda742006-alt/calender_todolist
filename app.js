@@ -44,6 +44,12 @@ let menuActionListenerBound = false;
 let financeSearchListenersBound = false;
 let lastRenderedView = null;
 window.SAHRA_APP_READY = false;
+let renderQueued = false;
+const inflightGetRequests = new Map();
+let dashboardLoadPromise = null;
+let financeLoadPromise = null;
+const progressLoadPromises = new Map();
+const calendarLoadPromises = new Map();
 
 function formatDateKey(date) {
   const normalized = new Date(date.getTime() - (date.getTimezoneOffset() * 60000));
@@ -158,7 +164,7 @@ noteSearchQuery: '',
   moodPickerOpen: false,
   navigationHistory: [],
   assistantMessages: [
-    { role: 'assistant', text: "I'm Sahra, your AI assistant. I can help you manage tasks, events, and your progress." },
+    { role: 'assistant', text: "Hi! I'm Sahra. How can I help you today?" },
   ],
   assistantLoading: false,
   assistantForceScroll: false,
@@ -348,7 +354,7 @@ async function removeAuthToken() {
   localStorage.removeItem('sahraToken');
 }
 
-async function apiRequest(path, options = {}) {
+async function apiRequestInternal(path, options = {}) {
   const token = await getAuthToken();
   const method = String(options.method || 'GET').toUpperCase();
   const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
@@ -385,6 +391,7 @@ async function apiRequest(path, options = {}) {
         return cached;
       }
     }
+
     if (token && state.localDatabaseReady && method === 'GET' && cleanApiPath(path) === 'api/transactions') {
       const cached = await offlineSync.transactionFallback(token);
       if (cached.length) { showOfflineBannerOnce(); return cached; }
@@ -476,6 +483,25 @@ async function apiRequest(path, options = {}) {
     }
   }
   return payload;
+}
+
+async function apiRequest(path, options = {}) {
+  const method = String(options.method || 'GET').toUpperCase();
+  if (method !== 'GET' || options.signal) return apiRequestInternal(path, options);
+
+  const token = await getAuthToken();
+  const key = `${token || 'anonymous'}:${cleanApiPath(path)}:${String(path)}`;
+  const existing = inflightGetRequests.get(key);
+  if (existing) return existing;
+
+  const request = apiRequestInternal(path, options)
+    .finally(() => {
+      if (inflightGetRequests.get(key) === request) {
+        inflightGetRequests.delete(key);
+      }
+    });
+  inflightGetRequests.set(key, request);
+  return request;
 }
 
 function cleanApiPath(path) { return String(path || '').split('?')[0].replace(/^\/+/, ''); }
@@ -1097,7 +1123,7 @@ async function toggleDeviceNotifications() {
   }
 }
 
-async function loadDashboardData({ loadFinanceInBackground = false, skipLocalSync = false } = {}) {
+async function loadDashboardDataImpl({ loadFinanceInBackground = false, skipLocalSync = false } = {}) {
   const token = await getAuthToken();
 
   if (!token) {
@@ -1215,8 +1241,17 @@ async function loadDashboardData({ loadFinanceInBackground = false, skipLocalSyn
   renderLayout();
  }}
 
+ async function loadDashboardData(options = {}) {
+   if (dashboardLoadPromise) return dashboardLoadPromise;
+   dashboardLoadPromise = loadDashboardDataImpl(options)
+     .finally(() => {
+       dashboardLoadPromise = null;
+     });
+   return dashboardLoadPromise;
+ }
 
-async function loadProgressData(renderWhenDone = true) {
+
+async function loadProgressDataImpl(renderWhenDone = true) {
   const year = Number(state.currentYear);
   const month = Number(state.currentMonth) + 1;
   if (!Number.isInteger(year) || !Number.isInteger(month)) return;
@@ -1240,6 +1275,16 @@ async function loadProgressData(renderWhenDone = true) {
   }
   state.progressLoading = false;
   if (renderWhenDone && state.view === 'progress') renderLayout();
+}
+
+async function loadProgressData(renderWhenDone = true) {
+  const key = `${state.currentYear}-${state.currentMonth + 1}`;
+  const existing = progressLoadPromises.get(key);
+  if (existing) return existing;
+  const promise = loadProgressDataImpl(renderWhenDone)
+    .finally(() => progressLoadPromises.delete(key));
+  progressLoadPromises.set(key, promise);
+  return promise;
 }
 
 async function createResource(type, body) {
@@ -1436,31 +1481,37 @@ async function checkDueNotifications() {
 async function loadSelectedDateData(dateString) {
   if (!state.authenticated || state.calendarCache.has(dateString)) return;
 
-state.calendarCache.add(dateString);
+  const existing = calendarLoadPromises.get(dateString);
+  if (existing) return existing;
 
-  try {
-    const payload = await apiRequest(`/api/calendar/${dateString}`);
-    state.calendarCache.add(dateString);
-    const nextTasks = payload.tasks || [];
-    const nextEvents = payload.events || [];
-    const nextMoods = payload.moods || [];
+  const promise = (async () => {
+    try {
+      const payload = await apiRequest(`/api/calendar/${dateString}`);
+      state.calendarCache.add(dateString);
+      const nextTasks = payload.tasks || [];
+      const nextEvents = payload.events || [];
+      const nextMoods = payload.moods || [];
 
-    state.data.tasks = [
-      ...state.data.tasks.filter((task) => task.date !== dateString),
-      ...nextTasks,
-    ];
-    state.data.events = [
-      ...state.data.events.filter((event) => event.date !== dateString),
-      ...nextEvents,
-    ];
-    state.data.moods = [
-      ...state.data.moods.filter((mood) => mood.date !== dateString),
-      ...nextMoods,
-    ];
-  }catch (error) {
-    state.calendarCache.delete(dateString); // Allow retry if failed
-    console.warn('Selected day data refresh failed:', error.message);
-  }
+      state.data.tasks = [
+        ...state.data.tasks.filter((task) => task.date !== dateString),
+        ...nextTasks,
+      ];
+      state.data.events = [
+        ...state.data.events.filter((event) => event.date !== dateString),
+        ...nextEvents,
+      ];
+      state.data.moods = [
+        ...state.data.moods.filter((mood) => mood.date !== dateString),
+        ...nextMoods,
+      ];
+    } catch (error) {
+      console.warn('Selected day data refresh failed:', error.message);
+    } finally {
+      calendarLoadPromises.delete(dateString);
+    }
+  })();
+  calendarLoadPromises.set(dateString, promise);
+  return promise;
 }
 
 async function setSelectedDate(dateString) {
@@ -3848,7 +3899,10 @@ if (!window.__daysyncEntryFieldScrollBound) {
 }
 
 function renderLayout() {
-  if (isRendering) return; // Prevent overlapping render cycles
+  if (isRendering) {
+    renderQueued = true;
+    return;
+  }
   isRendering = true;
   try {
   const app = document.getElementById('app');
@@ -4712,19 +4766,20 @@ document.addEventListener('input', (e) => {
         
         // 2. Save the search text to state
         state.financeSearchQuery = searchInput.value;
-        
-        // 3. Re-render the app to filter the list
-        triggerAppRender();
-
-        // 4. Immediately put the cursor back where it was
-        setTimeout(() => {
+        if (window.__daysyncFinanceSearchTimer) {
+          clearTimeout(window.__daysyncFinanceSearchTimer);
+        }
+        window.__daysyncFinanceSearchTimer = setTimeout(() => {
+          triggerAppRender();
+          requestAnimationFrame(() => {
             const newInput = document.querySelector('[data-action="finance-search"]');
             if (newInput) {
-                newInput.focus();
-                const position = Math.min(cursorPosition, newInput.value.length);
-                newInput.setSelectionRange(position, position);
+              newInput.focus();
+              const position = Math.min(cursorPosition, newInput.value.length);
+              newInput.setSelectionRange(position, position);
             }
-        }, 0);
+          });
+        }, 160);
     }
 });
 }
@@ -5633,6 +5688,10 @@ if (!window.__daysyncUnifiedBackFixBound) {
     // Always release the render lock. A one-off rendering exception must not
     // leave Home and subsequent navigation permanently frozen.
     isRendering = false;
+    if (renderQueued) {
+      renderQueued = false;
+      requestAnimationFrame(() => renderLayout());
+    }
   }
 }
 
@@ -5751,48 +5810,45 @@ function bindSmartNavigationAndKeyboard() {
     nav.classList.toggle('scroll-hidden', remaining > 72);
   }, true);
 
-  // Fast, delegated Home <-> Assistant <-> Menu gestures. Buttons and cards
-  // are allowed as swipe start surfaces; editable controls and calendar /
-  // slider widgets retain their own touch behavior. Vertical chat scrolling
-  // wins as soon as the gesture is identified as vertical.
+  // Fast Home <-> Assistant <-> Menu gestures. Interactive controls keep
+  // their own behavior, and vertical scrolling wins when its direction is clear.
   let primarySwipeStart = null;
   let lastPrimarySwipeAt = 0;
   let suppressClickUntil = 0;
-  const swipeIgnoreSelector = 'input, textarea, select, [contenteditable="true"], [role="slider"], input[type="range"], .assistant-fixed-composer, .bottom-nav, .month-picker-wrapper, .month-picker-popover, .focus-ring-wrap, .entry-modal-backdrop, .daysync-reset-modal-backdrop, .sahra-confirm-overlay, [data-no-swipe]';
+  const swipeIgnoreSelector = 'input, textarea, select, button, a, [role="button"], [contenteditable="true"], [role="slider"], input[type="range"], .assistant-fixed-composer, .bottom-nav, .month-picker-wrapper, .month-picker-popover, .focus-ring-wrap, .entry-modal-backdrop, .daysync-reset-modal-backdrop, .sahra-confirm-overlay, [data-no-swipe]';
 
-  document.addEventListener('touchstart', (event) => {
+  const beginPrimarySwipe = (source, identifier, x, y, target) => {
     primarySwipeStart = null;
-    if (event.touches?.length !== 1 || !['home', 'assistant', 'menu'].includes(state.view)) return;
+    if (!['home', 'assistant', 'menu'].includes(state.view)) return;
     if (document.body.classList.contains('keyboard-open') || state.entryModalOpen || state.profileModalOpen || state.moreMenuOpen || state.menuOpen) return;
-    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-    if (target?.closest?.(swipeIgnoreSelector)) return;
-    const touch = event.touches[0];
+    const gestureTarget = target instanceof Element ? target : target?.parentElement;
+    if (gestureTarget?.closest?.(swipeIgnoreSelector)) return;
     primarySwipeStart = {
-      identifier: touch.identifier,
-      x: touch.clientX,
-      y: touch.clientY,
+      source,
+      identifier,
+      x,
+      y,
       startedAt: performance.now(),
       axis: null,
     };
-  }, { passive: true, capture: true });
+  };
 
-  document.addEventListener('touchmove', (event) => {
-    if (!primarySwipeStart || event.touches?.length !== 1) return;
-    const touch = event.touches[0];
-    if (touch.identifier !== primarySwipeStart.identifier) return;
-    const dx = Math.abs(touch.clientX - primarySwipeStart.x);
-    const dy = Math.abs(touch.clientY - primarySwipeStart.y);
+  const trackPrimarySwipe = (source, identifier, x, y) => {
+    if (!primarySwipeStart || primarySwipeStart.source !== source || primarySwipeStart.identifier !== identifier) return;
+    const dx = Math.abs(x - primarySwipeStart.x);
+    const dy = Math.abs(y - primarySwipeStart.y);
     if (dx < 9 && dy < 9) return;
     if (dx > dy * 1.12) primarySwipeStart.axis = 'horizontal';
     else if (dy > dx * 1.05) primarySwipeStart.axis = 'vertical';
-  }, { passive: true, capture: true });
+  };
 
-  document.addEventListener('touchend', (event) => {
-    if (!primarySwipeStart || event.changedTouches?.length !== 1) { primarySwipeStart = null; return; }
-    const touch = event.changedTouches[0];
-    if (touch.identifier !== primarySwipeStart.identifier) { primarySwipeStart = null; return; }
-    const dx = touch.clientX - primarySwipeStart.x;
-    const dy = touch.clientY - primarySwipeStart.y;
+  const finishPrimarySwipe = (source, identifier, x, y) => {
+    if (!primarySwipeStart || primarySwipeStart.source !== source || primarySwipeStart.identifier !== identifier) {
+      if (primarySwipeStart?.source === source) primarySwipeStart = null;
+      return;
+    }
+    const dx = x - primarySwipeStart.x;
+    const dy = y - primarySwipeStart.y;
     const elapsed = Math.max(1, performance.now() - primarySwipeStart.startedAt);
     const startAxis = primarySwipeStart.axis;
     primarySwipeStart = null;
@@ -5822,9 +5878,47 @@ function bindSmartNavigationAndKeyboard() {
     state.menuOpen = false;
     state.view = nextView;
     renderLayout();
+  };
+
+  document.addEventListener('touchstart', (event) => {
+    if (event.touches?.length !== 1) {
+      primarySwipeStart = null;
+      return;
+    }
+    const touch = event.touches[0];
+    beginPrimarySwipe('touch', touch.identifier, touch.clientX, touch.clientY, event.target);
   }, { passive: true, capture: true });
 
-  document.addEventListener('touchcancel', () => { primarySwipeStart = null; }, { passive: true, capture: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!primarySwipeStart || event.touches?.length !== 1) return;
+    const touch = event.touches[0];
+    trackPrimarySwipe('touch', touch.identifier, touch.clientX, touch.clientY);
+  }, { passive: true, capture: true });
+
+  document.addEventListener('touchend', (event) => {
+    if (event.changedTouches?.length !== 1) { primarySwipeStart = null; return; }
+    const touch = event.changedTouches[0];
+    finishPrimarySwipe('touch', touch.identifier, touch.clientX, touch.clientY);
+  }, { passive: true, capture: true });
+
+  document.addEventListener('touchcancel', () => {
+    if (primarySwipeStart?.source === 'touch') primarySwipeStart = null;
+  }, { passive: true, capture: true });
+  document.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) return;
+    beginPrimarySwipe('pointer', event.pointerId, event.clientX, event.clientY, event.target);
+  }, { passive: true, capture: true });
+  document.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' || !event.isPrimary) return;
+    trackPrimarySwipe('pointer', event.pointerId, event.clientX, event.clientY);
+  }, { passive: true, capture: true });
+  document.addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'touch' || !event.isPrimary) return;
+    finishPrimarySwipe('pointer', event.pointerId, event.clientX, event.clientY);
+  }, { passive: true, capture: true });
+  document.addEventListener('pointercancel', (event) => {
+    if (primarySwipeStart?.source === 'pointer' && primarySwipeStart.identifier === event.pointerId) primarySwipeStart = null;
+  }, { passive: true, capture: true });
   document.addEventListener('click', (event) => {
     if (Date.now() >= suppressClickUntil) return;
     event.preventDefault();
@@ -6187,7 +6281,7 @@ function bindGlobalListeners() {
     if (clearAssistantButton) {
       state.assistantGeneration += 1;
       state.assistantMessages = [
-        { role: 'assistant', text: "I'm Sahra, your AI assistant. I can help you manage tasks, events, and your progress." },
+        { role: 'assistant', text: "Hi! I'm Sahra. How can I help you today?" },
       ];
       renderLayout();
       return;
@@ -6266,7 +6360,7 @@ function triggerAppRender() {
   renderLayout();
 }
 
-async function fetchFinanceData() {
+async function fetchFinanceDataImpl() {
   if (!state.authenticated) return;
 
   try {
@@ -6286,6 +6380,15 @@ async function fetchFinanceData() {
       } catch (cacheError) { console.warn('Finance cache unavailable:', cacheError.message); }
     }
   }
+}
+
+async function fetchFinanceData() {
+  if (financeLoadPromise) return financeLoadPromise;
+  financeLoadPromise = fetchFinanceDataImpl()
+    .finally(() => {
+      financeLoadPromise = null;
+    });
+  return financeLoadPromise;
 }
 
 let financeListenersBound = false;
@@ -6632,11 +6735,12 @@ async function initializeApp() {
   // Give the first screen a short SQLite startup budget. If the DB is slower,
   // load online dashboard data without waiting, then reconcile offline changes
   // when the database becomes available.
+  const databaseStartupBudgetMs = 500;
   let databaseTimer = null;
   const databaseOutcome = await Promise.race([
     databasePromise.then(() => 'ready').catch((error) => ({ error })),
     new Promise((resolve) => {
-      databaseTimer = window.setTimeout(() => resolve('timeout'), 3500);
+      databaseTimer = window.setTimeout(() => resolve('timeout'), databaseStartupBudgetMs);
     }),
   ]);
   if (databaseTimer !== null) window.clearTimeout(databaseTimer);

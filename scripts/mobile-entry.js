@@ -14,6 +14,7 @@ async function configureNativeShell() {
   if (!capacitor?.isNativePlatform()) return;
 
   const platform = capacitor.getPlatform();
+  let lastAppliedStatusBarTheme = null;
 
   // Register Android Back first and independently. A status-bar or keyboard
   // plugin failure must never prevent the native Back listener from working.
@@ -31,10 +32,10 @@ async function configureNativeShell() {
     console.error('Native Back listener registration failed:', error);
   }
 
-  // Reserve the native status-bar area before sizing the web content. Keep the
-  // bar visible, then apply the correct icon contrast for the active app theme.
+  // Draw Android edge-to-edge so the page scrolls behind the real system bar.
+  // CSS safe-area offsets keep fixed headers and controls clear of its icons.
   try {
-    await StatusBar.setOverlaysWebView({ overlay: false });
+    await StatusBar.setOverlaysWebView({ overlay: platform === 'android' });
     await StatusBar.show();
   } catch (error) {
     console.warn('Native status-bar visibility configuration failed:', error);
@@ -47,15 +48,22 @@ async function configureNativeShell() {
       return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     };
     const applyNativeStatusBarTheme = async (theme = getEffectiveAppTheme()) => {
+      if (theme === lastAppliedStatusBarTheme) return;
       const lightApp = theme === 'light';
-      // Capacitor Style.Dark means dark (black) status icons on a light bar;
-      // Style.Light means white icons on a dark bar.
-      await StatusBar.setStyle({ style: lightApp ? Style.Dark : Style.Light });
-      if (platform === 'android') {
-        await StatusBar.setBackgroundColor({ color: lightApp ? '#f8faff' : '#071126' });
+      lastAppliedStatusBarTheme = theme;
+      try {
+        // Capacitor Style.Dark means dark (black) status icons on a light bar;
+        // Style.Light means white icons on a dark bar.
+        await StatusBar.setStyle({ style: lightApp ? Style.Dark : Style.Light });
+        if (platform === 'android') {
+          await StatusBar.setBackgroundColor({ color: lightApp ? '#f8faff' : '#071126' });
+        }
+        const themeColor = document.querySelector('meta[name="theme-color"]');
+        if (themeColor) themeColor.setAttribute('content', lightApp ? '#f8faff' : '#071126');
+      } catch (error) {
+        lastAppliedStatusBarTheme = null;
+        throw error;
       }
-      const themeColor = document.querySelector('meta[name="theme-color"]');
-      if (themeColor) themeColor.setAttribute('content', lightApp ? '#f8faff' : '#071126');
     };
     await applyNativeStatusBarTheme();
     window.addEventListener('daysync:theme-changed', (event) => {
