@@ -52,9 +52,9 @@ async function configureNativeShell() {
       const lightApp = theme === 'light';
       lastAppliedStatusBarTheme = theme;
       try {
-        // Capacitor Style.Dark means dark (black) status icons on a light bar;
-        // Style.Light means white icons on a dark bar.
-        await StatusBar.setStyle({ style: lightApp ? Style.Dark : Style.Light });
+        // Capacitor Style.Light means dark icons on a light bar;
+        // Style.Dark means white icons on a dark bar.
+        await StatusBar.setStyle({ style: lightApp ? Style.Light : Style.Dark });
         if (platform === 'android') {
           await StatusBar.setBackgroundColor({ color: lightApp ? '#f8faff' : '#071126' });
         }
