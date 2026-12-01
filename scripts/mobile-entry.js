@@ -15,6 +15,48 @@ async function configureNativeShell() {
 
   const platform = capacitor.getPlatform();
   let lastAppliedStatusBarTheme = null;
+  if (platform === 'android') {
+    const alarmPlugin = capacitor.Plugins?.DaySyncAlarm;
+    if (alarmPlugin?.addListener) {
+      void alarmPlugin.addListener('alarmTriggered', (alarm) => {
+        try {
+          localStorage.setItem('daysyncPendingAlarmOpen', JSON.stringify({
+            id: String(alarm.id || ''),
+            occurrenceId: String(alarm.occurrenceId || ''),
+            time: alarm.time || '',
+            label: alarm.label || 'DaySync Alarm',
+          }));
+        } catch (error) {
+          console.warn('Could not persist the active DaySync alarm:', error);
+        }
+        window.dispatchEvent(new Event('daysync:native-alarm-triggered'));
+      }).catch((error) => console.warn('Native alarm listener registration failed:', error));
+      void alarmPlugin.addListener('alarmStopped', (alarm) => {
+        try {
+          const pending = JSON.parse(localStorage.getItem('daysyncPendingAlarmOpen') || 'null');
+          const matches = pending && (alarm.occurrenceId
+            ? String(pending.occurrenceId) === String(alarm.occurrenceId)
+            : String(pending.id) === String(alarm.id));
+          if (matches) {
+            localStorage.removeItem('daysyncPendingAlarmOpen');
+          }
+        } catch (error) {
+          console.warn('Could not clear the active DaySync alarm:', error);
+        }
+        window.dispatchEvent(new Event('daysync:native-alarm-stopped'));
+      }).catch((error) => console.warn('Native alarm stop listener registration failed:', error));
+      void alarmPlugin.addListener('focusAlarmTriggered', (timer) => {
+        window.dispatchEvent(new CustomEvent('daysync:native-focus-triggered', {
+          detail: timer,
+        }));
+      }).catch((error) => console.warn('Native Focus Timer listener registration failed:', error));
+      void alarmPlugin.addListener('focusAlarmStopped', (timer) => {
+        window.dispatchEvent(new CustomEvent('daysync:native-focus-stopped', {
+          detail: timer,
+        }));
+      }).catch((error) => console.warn('Native Focus Timer stop listener registration failed:', error));
+    }
+  }
 
   // Register Android Back first and independently. A status-bar or keyboard
   // plugin failure must never prevent the native Back listener from working.

@@ -13882,3 +13882,9 @@ body.keyboard-open .entry-modal-backdrop[data-entry-modal-portal="true"] .entry-
     pointer-events: auto !important;
   }
 }
+
+@media (max-width: 760px) {
+  #app > .assistant-screen .assistant-chat {
+    padding-top: 16px !important;
+  }
+}

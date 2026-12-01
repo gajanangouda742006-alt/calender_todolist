@@ -7,9 +7,22 @@ import android.graphics.Color;
 import android.view.Window;
 
 public class MainActivity extends BridgeActivity {
+    private static boolean appInProcess;
+    private static boolean appResumed;
+
+    public static boolean isAppInProcess() {
+        return appInProcess;
+    }
+
+    public static boolean isAppResumed() {
+        return appResumed;
+    }
+
     @Override
     public void onCreate(android.os.Bundle savedInstanceState) {
+        appInProcess = true;
         registerPlugin(DaySyncSettingsPlugin.class);
+        registerPlugin(DaySyncAlarmPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Keep Android's real status bar visible. Capacitor applies the
@@ -23,5 +36,24 @@ public class MainActivity extends BridgeActivity {
         if (insetsController != null) {
             insetsController.setAppearanceLightStatusBars(false);
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        appResumed = true;
+    }
+
+    @Override
+    public void onPause() {
+        appResumed = false;
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroy() {
+        appResumed = false;
+        appInProcess = false;
+        super.onDestroy();
     }
 }

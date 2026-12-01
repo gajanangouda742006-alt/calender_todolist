@@ -5,7 +5,7 @@ import { renderTasksPage } from './pages/tasks.js';
 import { renderHabitsPage } from './pages/habits.js';
 import { renderGoalsPage } from './pages/goals.js';
 import { renderAssistantPage } from './pages/assistant.js';
-import { renderVaultPage } from './pages/notepad.js';
+import { getEntryModalTitle, renderVaultPage } from './pages/notepad.js';
 import { renderFinancePage } from './pages/finance.js';
 import {
   initializeLocalDatabase,
@@ -148,6 +148,7 @@ const state = {
   focusAlarmActive: false,
   focusAlarmStartedAt: null,
   focusSessionId: null,
+  focusOccurrenceId: null,
   focusLastCompletedId: null,
   focusSessions: JSON.parse(localStorage.getItem('sahraFocusSessions') || '[]'),
   focusStatsData: null,
@@ -834,12 +835,8 @@ function renderAlarmClockPage() {
   const alarms = Array.isArray(state.alarmItems) ? [...state.alarmItems].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 10) : [];
   const escAlarm = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const formatAlarm12 = (value) => { const [h,m] = String(value || '07:00').split(':').map(Number); return `${String((h % 12) || 12).padStart(2,'0')}:${String(m || 0).padStart(2,'0')} ${h >= 12 ? 'PM' : 'AM'}`; };
-  let ringingAlarm = null;
-  try { ringingAlarm = JSON.parse(localStorage.getItem('daysyncPendingAlarmOpen') || 'null'); } catch (_) {}
-  const ringingOverlay = ringingAlarm ? `<div class="daysync-alarm-ringing-backdrop" role="alertdialog" aria-modal="true" aria-label="Alarm ringing"><section class="daysync-alarm-ringing-card"><p class="daysync-alarm-ringing-brand">DAYSYNC ALARM</p><strong class="daysync-alarm-ringing-time">${escAlarm(formatAlarm12(ringingAlarm.time || '07:00'))}</strong><h2>${escAlarm(ringingAlarm.label || 'Alarm')}</h2><p>Your scheduled alarm is ringing</p><div class="daysync-alarm-ringing-actions"><button type="button" data-action="alarm-dismiss">×<span>Dismiss</span></button><button type="button" data-action="alarm-snooze">◷<span>Snooze</span></button></div></section></div>` : '';
   return `
     <section class="screen daysync-alarm-screen" aria-label="Alarm Clock">
-      ${ringingOverlay}
       <header class="daysync-alarm-header daysync-common-header">
         <button type="button" class="daysync-page-back-button" data-action="alarm-back" aria-label="Back">‹</button>
         <div><p class="daysync-eyebrow">WAKE UP · STAY ON TIME</p><h1>Alarm Clock</h1></div><span aria-hidden="true">⏰</span>
@@ -863,6 +860,16 @@ function renderAlarmClockPage() {
         ${alarms.length ? `<div class="daysync-alarm-list">${alarms.map((a) => `<article class="daysync-alarm-row"><div><strong>${escAlarm(formatAlarm12(a.time))}</strong><span>${escAlarm(a.label || 'Alarm')} · ${a.daily ? 'Every day' : 'Once'}</span></div><button type="button" data-action="alarm-delete" data-alarm-id="${escAlarm(a.id)}" aria-label="Delete alarm">Delete</button></article>`).join('')}</div>` : '<p class="daysync-alarm-empty">No alarms yet. Create one above.</p>'}
       </section>
     </section>`;
+}
+
+function renderAlarmRingingOverlay() {
+  let alarm = null;
+  try { alarm = JSON.parse(localStorage.getItem('daysyncPendingAlarmOpen') || 'null'); } catch (_) {}
+  if (!alarm) return '';
+  const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const [hour, minute] = String(alarm.time || '07:00').split(':').map(Number);
+  const time = `${String((hour % 12) || 12).padStart(2, '0')}:${String(minute || 0).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
+  return `<div class="daysync-alarm-ringing-backdrop" role="alertdialog" aria-modal="true" aria-label="Alarm ringing"><section class="daysync-alarm-ringing-card"><p class="daysync-alarm-ringing-brand">DAYSYNC ALARM</p><strong class="daysync-alarm-ringing-time">${escape(time)}</strong><h2>${escape(alarm.label || 'Alarm')}</h2><p>Your scheduled alarm is ringing</p><div class="daysync-alarm-ringing-actions"><button type="button" data-action="alarm-dismiss" aria-label="Stop alarm">■<span>Stop</span></button><button type="button" data-action="alarm-snooze" aria-label="Snooze for one minute">◷<span>Snooze 1 min</span></button></div></section></div>`;
 }
 
 function renderSettingsPage() {
@@ -978,7 +985,7 @@ function renderResetOptionsPage() {
   const summary = selectedCategories.map((key) => `<li>${escapeHtml(RESET_CATEGORY_META[key].title)} <strong>${getResetCategoryRecords(key).length}</strong></li>`).join('');
   return `
     <section class="screen daysync-reset-screen" aria-label="Reset options">
-      <header class="daysync-reset-header daysync-common-header"><button type="button" class="daysync-page-back-button" data-action="reset-back-settings" aria-label="Back to Settings" title="Back to Settings">‹</button><div class="daysync-reset-header-copy"><p class="daysync-eyebrow">APP &amp; DATA</p><h1>Reset Options</h1><p>Choose which sections of saved information to remove.</p></div></header>
+      <header class="daysync-reset-header daysync-common-header"><button type="button" class="daysync-page-back-button" data-action="reset-back-settings" aria-label="Back to Settings" title="Back to Settings">‹</button><div class="daysync-reset-header-copy"><p class="daysync-eyebrow">APP &amp; DATA</p><h1>Reset Options</h1></div></header>
       <div class="daysync-reset-warning"><span>⚠</span><div><strong>Permanent deletion</strong><p>Select only the sections you want to permanently delete. This action cannot be undone.</p></div></div>
       <div class="daysync-reset-category-list">
         ${Object.entries(RESET_CATEGORY_META).map(([key, meta]) => {
@@ -1841,7 +1848,7 @@ function renderEntryModal() {
 
   const moodOptions = ['😊', '😐', '😢', '😡', '😴', '🔥', '😍'];
   const draft = state.entryDraft;
-  const modalTitle = draft.type === 'task' ? 'Add Task' : draft.type === 'mood' ? 'Add Mood' : draft.type === 'note' ? 'Add Note' : 'Add Event';
+  const modalTitle = getEntryModalTitle(draft);
 
   return `
     <div class="entry-modal-backdrop visible">
@@ -2500,12 +2507,14 @@ function renderFocusPage() {
 
 let focusTicker = null;
 const focusCompletionNotificationId = 941207;
+const FOCUS_ALERT_DURATION_MS = 20_000;
 let focusAudioContext = null;
 let focusAudioNodes = [];
 let focusAudioInterval = null;
 let focusAudioStopTimeout = null;
 let lastFocusPersistedSecond = -1;
 const FOCUS_TIMER_STORAGE_KEY = 'daysyncFocusTimerState';
+let nativeFocusRestorePromise = null;
 
 function focusCreateSessionId() {
   return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -2521,6 +2530,7 @@ function persistFocusTimerState() {
       focusAlarmActive: Boolean(state.focusAlarmActive),
       focusAlarmStartedAt: Number(state.focusAlarmStartedAt) || null,
       focusSessionId: state.focusSessionId || null,
+      focusOccurrenceId: state.focusOccurrenceId || null,
       focusLastCompletedId: state.focusLastCompletedId || null,
     }));
   } catch (error) { console.warn('Could not persist Focus Timer state:', error); }
@@ -2546,7 +2556,7 @@ function focusPrimeAudio() {
     if (focusAudioContext.state === 'suspended') void focusAudioContext.resume().catch(() => {});
   } catch (error) { console.warn('Focus alarm audio could not be prepared:', error); }
 }
-function focusStartAlarmTone(durationMs = 10000) {
+function focusStartAlarmTone(durationMs = FOCUS_ALERT_DURATION_MS) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx || durationMs <= 0) return;
   focusStopAudio({ closeContext: false });
@@ -2582,8 +2592,31 @@ function focusStartAlarmTone(durationMs = 10000) {
     focusStopAudio();
   }
 }
-async function focusCancelNotification({ removeDelivered = false } = {}) {
+async function focusCancelNotification({
+  removeDelivered = false,
+  occurrenceId = state.focusOccurrenceId,
+} = {}) {
   if (!window.Capacitor?.isNativePlatform?.()) return;
+  if (window.Capacitor?.getPlatform?.() === 'android') {
+    const plugin = window.Capacitor.Plugins?.DaySyncAlarm;
+    try {
+      if (plugin?.cancelFocusTimer && occurrenceId) {
+        await plugin.cancelFocusTimer({ occurrenceId: String(occurrenceId) });
+      }
+      await LocalNotifications.cancel({
+        notifications: [{ id: focusCompletionNotificationId }],
+      });
+      if (removeDelivered) {
+        await LocalNotifications.removeDeliveredNotifications({
+          notifications: [{ id: focusCompletionNotificationId }],
+        });
+      }
+    } catch (error) {
+      console.warn('Could not cancel the native Focus Timer alert:', error.message);
+      showToast(error.message || 'Could not cancel the Focus Timer alarm.');
+    }
+    return;
+  }
   try {
     await LocalNotifications.cancel({ notifications: [{ id: focusCompletionNotificationId }] });
     if (removeDelivered) await LocalNotifications.removeDeliveredNotifications({ notifications: [{ id: focusCompletionNotificationId }] });
@@ -2598,6 +2631,38 @@ async function focusScheduleNotification(seconds) {
   }
   try {
     if (window.SAHRA_NOTIFICATIONS?.ready) await window.SAHRA_NOTIFICATIONS.ready;
+    if (window.Capacitor?.getPlatform?.() === 'android') {
+      const plugin = window.Capacitor.Plugins?.DaySyncAlarm;
+      if (!plugin?.scheduleFocusTimer || !state.focusSessionId || !state.focusOccurrenceId) {
+        throw new Error('The native Focus Timer service is unavailable. Update DaySync to schedule background completion alerts.');
+      }
+      let permission = await LocalNotifications.checkPermissions();
+      if (permission.display !== 'granted') permission = await LocalNotifications.requestPermissions();
+      if (permission.display !== 'granted') {
+        showToast('Enable DaySync notifications to receive Focus Timer completion alerts in the background.');
+        return;
+      }
+      const access = await plugin.hasExactAlarmAccess();
+      if (!access.granted) {
+        showToast('Allow DaySync Alarms & reminders to schedule the Focus Timer exactly.');
+        await plugin.openExactAlarmSettings();
+        return;
+      }
+      if (!access.fullScreenAllowed) {
+        showToast('Allow DaySync full-screen alarms for a lock-screen Focus Timer alert.');
+        await plugin.openFullScreenIntentSettings();
+      }
+      const result = await plugin.scheduleFocusTimer({
+        sessionId: String(state.focusSessionId),
+        occurrenceId: String(state.focusOccurrenceId),
+        label: String(state.focusLabel || 'Focus session'),
+        triggerAt: Number(state.focusEndsAt) || Date.now() + Math.max(1, seconds) * 1000,
+      });
+      if (result?.needsExactAlarmAccess) {
+        showToast('Allow DaySync Alarms & reminders, then resume the Focus Timer.');
+      }
+      return;
+    }
     let permission = await LocalNotifications.checkPermissions();
     if (permission.display !== 'granted' && ['prompt', 'prompt-with-rationale', 'unknown'].includes(permission.display)) {
       permission = await LocalNotifications.requestPermissions();
@@ -2634,7 +2699,7 @@ function focusUpdateClock() {
   const progress = document.querySelector('.focus-ring-progress');
   if (progress) progress.style.strokeDashoffset = `${(2 * Math.PI * 101) * (1 - (state.focusInitialSeconds - state.focusSeconds) / Math.max(1, state.focusInitialSeconds))}`;
 }
-function focusFinish() {
+function focusFinish({ nativeTriggered = false } = {}) {
   if (state.focusAlarmActive || (!state.focusRunning && state.focusSeconds === 0 && state.focusLastCompletedId === state.focusSessionId)) return;
   clearInterval(focusTicker); focusTicker = null;
   state.focusRunning = false;
@@ -2684,12 +2749,32 @@ function focusFinish() {
   state.focusAlarmActive = true;
   state.focusAlarmStartedAt = Date.now();
   persistFocusTimerState();
-  if (document.visibilityState !== 'hidden') focusStartAlarmTone(10000);
+  const nativeAndroid = window.Capacitor?.getPlatform?.() === 'android';
+  if (nativeAndroid && !nativeTriggered) {
+    const plugin = window.Capacitor.Plugins?.DaySyncAlarm;
+    if (plugin?.triggerFocusTimer && state.focusSessionId && state.focusOccurrenceId) {
+      void plugin.triggerFocusTimer({
+        sessionId: String(state.focusSessionId),
+        occurrenceId: String(state.focusOccurrenceId),
+        label: String(state.focusLabel || 'Focus session'),
+      }).catch((error) => {
+        console.error('Native Focus Timer completion could not be presented:', error);
+        showToast('Focus session completed, but Android could not open its alarm screen.');
+      });
+    } else {
+      console.error('The native Focus Timer completion service is unavailable.');
+      showToast('Focus session completed, but the native alarm service is unavailable.');
+    }
+  } else if (!nativeAndroid && document.visibilityState !== 'hidden') {
+    focusStartAlarmTone(FOCUS_ALERT_DURATION_MS);
+  }
   if ('Notification' in window && Notification.permission === 'granted' && !window.Capacitor?.isNativePlatform?.() && document.visibilityState === 'hidden') {
     try { new Notification('DaySync Focus Timer', { body: `${state.focusLabel || 'Focus session'} is complete.`, icon: './image-192.png', tag: 'daysync-focus-complete' }); } catch (_) {}
   }
-  if (document.visibilityState === 'visible') void focusCancelNotification({ removeDelivered: true });
-  showToast('Focus session complete! Your alarm will stop after 10 seconds.');
+  if (!nativeAndroid && document.visibilityState === 'visible') {
+    void focusCancelNotification({ removeDelivered: true });
+  }
+  showToast('Focus session complete! Your alarm will stop after 20 seconds.');
   renderLayout();
 }
 function focusTick() {
@@ -2708,13 +2793,14 @@ function focusStartTicker({ resume = false } = {}) {
   if (!resume || !state.focusEndsAt) state.focusEndsAt = Date.now() + Math.max(1, state.focusSeconds) * 1000;
   state.focusStartedAt = Date.now();
   if (!state.focusSessionId || state.focusLastCompletedId === state.focusSessionId) state.focusSessionId = focusCreateSessionId();
+  if (!resume || !state.focusOccurrenceId) state.focusOccurrenceId = focusCreateSessionId();
   state.focusAlarmActive = false;
   state.focusAlarmStartedAt = null;
   lastFocusPersistedSecond = -1;
   persistFocusTimerState();
   void focusScheduleNotification(state.focusSeconds);
   focusTick();
-  if (state.focusRunning) focusTicker = setInterval(focusTick, 250);
+  if (state.focusRunning) focusTicker = setInterval(focusTick, 1000);
   renderLayout();
 }
 function focusPause() {
@@ -2724,19 +2810,29 @@ function focusPause() {
   state.focusStartedAt = null;
   state.focusEndsAt = null;
   clearInterval(focusTicker); focusTicker = null;
-  void focusCancelNotification();
+  const occurrenceId = state.focusOccurrenceId;
+  state.focusOccurrenceId = null;
+  void focusCancelNotification({ occurrenceId });
   persistFocusTimerState();
   renderLayout();
 }
-function focusDismissAlarm({ reset = false, expectedSessionId = null } = {}) {
+function focusDismissAlarm({
+  reset = false,
+  expectedSessionId = null,
+  nativeAlreadyStopped = false,
+} = {}) {
   if (expectedSessionId && state.focusSessionId && expectedSessionId !== state.focusSessionId) return;
+  const occurrenceId = state.focusOccurrenceId;
   focusStopAudio();
+  if (!nativeAlreadyStopped && occurrenceId) {
+    void focusCancelNotification({ removeDelivered: true, occurrenceId });
+  }
   state.focusAlarmActive = false;
   state.focusAlarmStartedAt = null;
   state.focusRunning = false;
   state.focusEndsAt = null;
+  state.focusOccurrenceId = null;
   clearInterval(focusTicker); focusTicker = null;
-  void focusCancelNotification({ removeDelivered: true });
   if (reset) {
     state.view = 'focus';
     state.focusSeconds = Math.max(1, Number(state.focusInitialSeconds) || 1500);
@@ -2766,6 +2862,42 @@ function handleFocusAlarmAction({ actionId, sessionId } = {}) {
   if (actionId === 'reset') focusDismissAlarm({ reset: true, expectedSessionId: expected });
 }
 window.SAHRA_HANDLE_FOCUS_ALARM_ACTION = handleFocusAlarmAction;
+
+window.addEventListener('daysync:native-focus-triggered', (event) => {
+  const timer = event.detail || {};
+  const sessionId = String(timer.sessionId || '');
+  const occurrenceId = String(timer.occurrenceId || '');
+  if (!sessionId || !occurrenceId) return;
+  if (state.focusSessionId && state.focusSessionId !== sessionId) {
+    void window.Capacitor?.Plugins?.DaySyncAlarm?.cancelFocusTimer?.({ occurrenceId });
+    return;
+  }
+  if (!state.focusSessionId) state.focusSessionId = sessionId;
+  if (!state.focusAlarmActive && state.focusLastCompletedId !== sessionId) {
+    focusFinish({ nativeTriggered: true });
+  }
+  state.focusSessionId = sessionId;
+  state.focusOccurrenceId = occurrenceId;
+  state.focusLabel = String(timer.label || state.focusLabel || 'Focus session');
+  state.focusRunning = false;
+  state.focusEndsAt = null;
+  state.focusSeconds = 0;
+  state.focusAlarmActive = true;
+  state.focusAlarmStartedAt = Date.now();
+  persistFocusTimerState();
+  renderLayout();
+});
+
+window.addEventListener('daysync:native-focus-stopped', (event) => {
+  const timer = event.detail || {};
+  if (!state.focusOccurrenceId
+    || String(state.focusOccurrenceId) !== String(timer.occurrenceId || '')) return;
+  focusDismissAlarm({
+    nativeAlreadyStopped: true,
+    expectedSessionId: timer.sessionId ? String(timer.sessionId) : null,
+  });
+});
+
 function processPendingFocusAlarmAction() {
   try {
     const raw = localStorage.getItem('daysyncPendingFocusAlarmAction');
@@ -2782,6 +2914,7 @@ function restorePersistedFocusTimer() {
     state.focusSeconds = Math.max(0, Math.min(state.focusInitialSeconds, Number(saved.focusSeconds) || 0));
     state.focusLabel = String(saved.focusLabel || 'Study session').slice(0, 60);
     state.focusSessionId = saved.focusSessionId || null;
+    state.focusOccurrenceId = saved.focusOccurrenceId || null;
     state.focusLastCompletedId = saved.focusLastCompletedId || null;
     state.focusAlarmActive = Boolean(saved.focusAlarmActive);
     state.focusAlarmStartedAt = Number(saved.focusAlarmStartedAt) || null;
@@ -2789,14 +2922,19 @@ function restorePersistedFocusTimer() {
       state.focusRunning = true;
       state.focusEndsAt = Number(saved.focusEndsAt);
       state.focusSeconds = Math.max(0, Math.ceil((state.focusEndsAt - Date.now()) / 1000));
-      if (state.focusSeconds <= 0) focusFinish();
+      if (state.focusSeconds <= 0) {
+        focusFinish({ nativeTriggered: window.Capacitor?.getPlatform?.() === 'android' });
+      }
       else focusStartTicker({ resume: true });
     } else {
       state.focusRunning = false;
       state.focusEndsAt = null;
       if (state.focusAlarmActive) {
-        const alarmAge = state.focusAlarmStartedAt ? Date.now() - state.focusAlarmStartedAt : 10000;
-        if (alarmAge >= 0 && alarmAge < 10000 && document.visibilityState !== 'hidden') focusStartAlarmTone(10000 - alarmAge);
+        const alarmAge = state.focusAlarmStartedAt ? Date.now() - state.focusAlarmStartedAt : FOCUS_ALERT_DURATION_MS;
+        if (window.Capacitor?.getPlatform?.() !== 'android'
+          && alarmAge >= 0 && alarmAge < FOCUS_ALERT_DURATION_MS && document.visibilityState !== 'hidden') {
+          focusStartAlarmTone(FOCUS_ALERT_DURATION_MS - alarmAge);
+        }
       }
       persistFocusTimerState();
     }
@@ -2810,9 +2948,12 @@ function bindFocusTimer() {
   label?.addEventListener('change', () => { state.focusLabel = label.value.trim() || 'Study session'; persistFocusTimerState(); });
   app.querySelectorAll('[data-focus-minutes]').forEach((button) => button.addEventListener('click', () => {
     if (state.focusRunning) return;
+    const occurrenceId = state.focusOccurrenceId;
+    void focusCancelNotification({ occurrenceId });
     const minutes = Math.max(1, Math.min(180, Number(button.dataset.focusMinutes) || 25));
     state.focusSeconds = state.focusInitialSeconds = minutes * 60;
     state.focusSessionId = null;
+    state.focusOccurrenceId = null;
     state.focusAlarmActive = false;
     persistFocusTimerState();
     renderLayout();
@@ -2826,19 +2967,24 @@ function bindFocusTimer() {
       state.focusLabel = labelInput?.value?.trim() || state.focusLabel || 'Study session';
       if (state.focusSeconds <= 0) state.focusSeconds = state.focusInitialSeconds;
       if (!state.focusSessionId || state.focusLastCompletedId === state.focusSessionId) state.focusSessionId = focusCreateSessionId();
-      focusStopAudio(); focusPrimeAudio(); focusStartTicker();
+      focusStopAudio();
+      if (window.Capacitor?.getPlatform?.() !== 'android') focusPrimeAudio();
+      focusStartTicker();
     }
     if (action === 'focus-reset') {
+      const occurrenceId = state.focusOccurrenceId;
       state.focusRunning = false; state.focusEndsAt = null; clearInterval(focusTicker); focusTicker = null;
-      focusStopAudio(); void focusCancelNotification({ removeDelivered: true });
-      state.focusAlarmActive = false; state.focusAlarmStartedAt = null; state.focusSeconds = state.focusInitialSeconds; state.focusSessionId = null;
+      focusStopAudio(); void focusCancelNotification({ removeDelivered: true, occurrenceId });
+      state.focusAlarmActive = false; state.focusAlarmStartedAt = null; state.focusSeconds = state.focusInitialSeconds; state.focusSessionId = null; state.focusOccurrenceId = null;
       persistFocusTimerState(); renderLayout();
     }
     if (action === 'focus-pause') { if (state.focusRunning) focusPause(); }
     if (action === 'focus-set') {
+      const occurrenceId = state.focusOccurrenceId;
       const input = document.getElementById('focus-minutes');
       const minutes = Math.max(1, Math.min(180, Number(input?.value) || 25));
-      state.focusSeconds = state.focusInitialSeconds = minutes*60; state.focusSessionId = null; state.focusAlarmActive = false;
+      void focusCancelNotification({ occurrenceId });
+      state.focusSeconds = state.focusInitialSeconds = minutes*60; state.focusSessionId = null; state.focusOccurrenceId = null; state.focusAlarmActive = false;
       persistFocusTimerState(); renderLayout();
     }
   }));
@@ -2850,14 +2996,27 @@ document.addEventListener('click', (event) => {
   handleFocusAlarmAction({ actionId: alarmAction.dataset.focusAlarmAction, sessionId: state.focusSessionId });
 });
 
-window.addEventListener('daysync:resume', () => {
+function refreshFocusTimerAfterResume() {
+  if (window.Capacitor?.getPlatform?.() === 'android') {
+    void daysyncRestoreNativeFocusOccurrence().then(() => {
+      if (state.focusRunning) {
+        focusTick();
+        if (state.focusRunning) void focusScheduleNotification(state.focusSeconds);
+      }
+      if (state.focusAlarmActive) renderFocusAlarmOverlay();
+      renderLayout();
+    }).catch((error) => {
+      console.warn('Active Focus Timer alert could not be restored after resume:', error);
+    });
+    return;
+  }
   if (state.focusRunning) focusTick();
   if (state.focusAlarmActive) renderFocusAlarmOverlay();
-});
+}
+window.addEventListener('daysync:resume', refreshFocusTimerAfterResume);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  if (state.focusRunning) focusTick();
-  if (state.focusAlarmActive) renderFocusAlarmOverlay();
+  refreshFocusTimerAfterResume();
 });
 
 function renderProgressPage() {
@@ -3988,9 +4147,16 @@ function renderLayout() {
   // Appends active modals and menus over the main content.
   // Remove the previous body-level entry modal before replacing the app DOM.
   document.querySelectorAll('.entry-modal-backdrop[data-entry-modal-portal="true"]').forEach((node) => node.remove());
+  document.querySelectorAll('.daysync-alarm-ringing-backdrop[data-alarm-overlay-portal="true"]').forEach((node) => node.remove());
   document.body.classList.toggle('daysync-entry-modal-open', Boolean(state.entryModalOpen && state.entryDraft));
   document.querySelectorAll('.daysync-viewport-floating-action').forEach((node) => node.remove());
-  app.innerHTML = content + renderEntryModal() + renderProfileModal();
+  app.innerHTML = content + renderEntryModal() + renderProfileModal() + renderAlarmRingingOverlay();
+
+  const alarmOverlay = app.querySelector('.daysync-alarm-ringing-backdrop');
+  if (alarmOverlay) {
+    alarmOverlay.dataset.alarmOverlayPortal = 'true';
+    document.body.appendChild(alarmOverlay);
+  }
 
   // Keep the entry dialog outside the contained #app stacking context so it
   // overlays the fixed bottom navigation and remains fully interactive.
@@ -6000,12 +6166,15 @@ async function performSelectedDataReset() {
       const visibleCountBeforeReset = getResetCategoryRecords(category).length;
       if (category === 'alarms') {
         const savedAlarms = Array.isArray(state.alarmItems) ? [...state.alarmItems] : [];
+        if (window.Capacitor?.getPlatform?.() === 'android' && window.Capacitor.Plugins?.DaySyncAlarm) {
+          try { await window.Capacitor.Plugins.DaySyncAlarm.cancelAllAlarms(); }
+          catch (error) {
+            console.warn('Could not cancel native alarms during reset:', error);
+            throw new Error('DaySync could not cancel the scheduled alarms. No saved alarms were deleted; please try again.');
+          }
+        }
         if (window.SAHRA_NOTIFICATIONS?.isNative?.() && savedAlarms.length) {
-          const notificationIds = [...new Set(savedAlarms.flatMap((alarm) => {
-            const currentId = daysyncAlarmNotificationId(alarm);
-            const legacyCount = alarm.daily ? 14 : 1;
-            return [currentId, ...Array.from({ length: legacyCount }, (_, index) => Number(alarm.id) + index)];
-          }).filter((id) => Number.isInteger(Number(id)) && Number(id) > 0 && Number(id) <= 2147483647))];
+          const notificationIds = [...new Set(savedAlarms.flatMap(daysyncLegacyAlarmNotificationIds))];
           try {
             await LocalNotifications.cancel({ notifications: notificationIds.map((id) => ({ id: Number(id) })) });
           } catch (error) {
@@ -6015,6 +6184,7 @@ async function performSelectedDataReset() {
         }
         state.alarmItems = [];
         try { localStorage.removeItem('daysyncAlarmItems'); } catch (_) { localStorage.setItem('daysyncAlarmItems', '[]'); }
+        try { localStorage.removeItem('daysyncPendingAlarmOpen'); } catch (_) {}
         results.push({ category, count: visibleCountBeforeReset });
         continue;
       }
@@ -6034,9 +6204,21 @@ async function performSelectedDataReset() {
         try { localStorage.removeItem(goalAchievementStorageKey()); } catch (_) {}
       }
       if (category === 'focus') {
+        const focusOccurrenceId = state.focusOccurrenceId;
+        if (window.Capacitor?.getPlatform?.() === 'android' && focusOccurrenceId) {
+          try {
+            await window.Capacitor.Plugins.DaySyncAlarm.cancelFocusTimer({
+              occurrenceId: String(focusOccurrenceId),
+            });
+          } catch (error) {
+            console.warn('Could not cancel the native Focus Timer during reset:', error);
+            throw new Error('DaySync could not stop the Focus Timer alarm. No Focus Timer data was deleted; please try again.');
+          }
+        }
         focusStopAudio();
+        await focusCancelNotification({ removeDelivered: true, occurrenceId: null });
         state.focusRunning = false; state.focusEndsAt = null; state.focusStartedAt = null;
-        state.focusAlarmActive = false; state.focusAlarmStartedAt = null; state.focusSessionId = null;
+        state.focusAlarmActive = false; state.focusAlarmStartedAt = null; state.focusSessionId = null; state.focusOccurrenceId = null;
         state.focusSeconds = state.focusInitialSeconds || 25 * 60;
         state.focusSessions = [];
         state.focusStatsData = null;
@@ -6705,6 +6887,8 @@ async function initializeApp() {
   bindBottomNav();
   bindGlobalListeners();
   bindFinanceListeners();
+  window.addEventListener('daysync:native-alarm-triggered', () => renderLayout());
+  window.addEventListener('daysync:native-alarm-stopped', () => renderLayout());
   window.addEventListener('daysync:permissions-updated', () => { if (state.view === 'settings') renderLayout(); });
 
   // Begin SQLite initialization immediately, but do not hold the first screen
@@ -6731,6 +6915,13 @@ async function initializeApp() {
   restorePersistedFocusTimer();
   window.SAHRA_FOCUS_TIMER_READY = true;
   processPendingFocusAlarmAction();
+  void daysyncRestoreNativeAlarmOccurrence().then(() => renderLayout()).catch((error) => {
+    console.warn('Active alarm occurrence could not be restored:', error);
+    try { localStorage.removeItem('daysyncPendingAlarmOpen'); } catch (_) {}
+  });
+  void daysyncRestoreNativeFocusOccurrence().then(() => renderLayout()).catch((error) => {
+    console.warn('Active Focus Timer alert could not be restored:', error);
+  });
 
   // Give the first screen a short SQLite startup budget. If the DB is slower,
   // load online dashboard data without waiting, then reconcile offline changes
@@ -6769,6 +6960,19 @@ async function initializeApp() {
       if (state.view === 'settings') renderLayout();
     }).catch((error) => console.warn('Notification permission status unavailable:', error.message));
   }
+  if (window.Capacitor?.getPlatform?.() === 'android') {
+    void daysyncSyncAndroidAlarms().catch((error) => {
+      console.warn('Native alarms could not be synchronized:', error);
+    });
+    window.addEventListener('daysync:resume', () => {
+      void daysyncRestoreNativeAlarmOccurrence().then(() => renderLayout()).catch((error) => {
+        console.warn('Active alarm occurrence could not be restored after resume:', error);
+      });
+      void daysyncSyncAndroidAlarms().catch((error) => {
+        console.warn('Native alarms could not be synchronized after resume:', error);
+      });
+    });
+  }
 
   // OTA readiness is not part of the interactive startup path.
   if (window.Capacitor?.isNativePlatform()) {
@@ -6798,6 +7002,90 @@ function daysyncAlarmNextDate(time) {
 function daysyncAlarmNotificationId(alarm) {
   return Number(alarm.notificationId) || (Number(alarm.id) % 2000000000) + 100000;
 }
+function daysyncLegacyAlarmNotificationIds(alarm) {
+  const first = daysyncAlarmNotificationId(alarm);
+  const legacy = alarm.daily
+    ? Array.from({ length: 14 }, (_, index) => Number(alarm.id) + index)
+    : [];
+  return [...new Set([first, ...legacy].filter((id) =>
+    Number.isInteger(Number(id)) && Number(id) > 0 && Number(id) <= 2147483647))];
+}
+async function daysyncCancelLegacyAlarmNotifications(alarms) {
+  const ids = [...new Set(alarms.flatMap(daysyncLegacyAlarmNotificationIds))];
+  if (!ids.length || !window.Capacitor?.Plugins?.LocalNotifications) return;
+  await window.Capacitor.Plugins.LocalNotifications.cancel({
+    notifications: ids.map((id) => ({ id: Number(id) })),
+  });
+}
+async function daysyncSyncAndroidAlarms() {
+  if (window.Capacitor?.getPlatform?.() !== 'android') return false;
+  const plugin = window.Capacitor.Plugins?.DaySyncAlarm;
+  if (!plugin) throw new Error('The native DaySync alarm service is unavailable. Update the installed app.');
+  await window.SAHRA_NOTIFICATIONS?.ready;
+  const alarms = (state.alarmItems || []).map((alarm) => ({
+    id: String(alarm.id),
+    time: alarm.time,
+    label: alarm.label || 'Alarm',
+    daily: Boolean(alarm.daily),
+  }));
+  const result = await plugin.syncAlarms({ alarms });
+  if (result?.needsExactAlarmAccess) return false;
+  await daysyncCancelLegacyAlarmNotifications(state.alarmItems || []);
+  return true;
+}
+async function daysyncRestoreNativeAlarmOccurrence() {
+  if (window.Capacitor?.getPlatform?.() !== 'android') return;
+  const plugin = window.Capacitor.Plugins?.DaySyncAlarm;
+  if (!plugin) throw new Error('The native DaySync alarm service is unavailable. Update the installed app.');
+  const result = await plugin.getActiveAlarm();
+  if (result?.alarm?.occurrenceId) {
+    localStorage.setItem('daysyncPendingAlarmOpen', JSON.stringify({
+      id: String(result.alarm.id),
+      occurrenceId: String(result.alarm.occurrenceId),
+      time: result.alarm.time || '',
+      label: result.alarm.label || 'DaySync Alarm',
+    }));
+  } else {
+    let pending = null;
+    try { pending = JSON.parse(localStorage.getItem('daysyncPendingAlarmOpen') || 'null'); } catch (_) {}
+    if (!pending?.notificationId) localStorage.removeItem('daysyncPendingAlarmOpen');
+  }
+}
+function daysyncRestoreNativeFocusOccurrence() {
+  if (window.Capacitor?.getPlatform?.() !== 'android') return Promise.resolve();
+  if (nativeFocusRestorePromise) return nativeFocusRestorePromise;
+  nativeFocusRestorePromise = (async () => {
+    const plugin = window.Capacitor.Plugins?.DaySyncAlarm;
+    if (!plugin?.getActiveFocusTimer) {
+      throw new Error('The native Focus Timer service is unavailable. Update the installed app.');
+    }
+    const result = await plugin.getActiveFocusTimer();
+    const timer = result?.timer;
+    if (timer?.occurrenceId) {
+      const occurrenceId = String(timer.occurrenceId);
+      const sessionId = String(timer.sessionId || '');
+      if (sessionId && state.focusSessionId && state.focusSessionId !== sessionId) {
+        await plugin.cancelFocusTimer({ occurrenceId });
+        return;
+      }
+      if (sessionId) state.focusSessionId = sessionId;
+      state.focusOccurrenceId = occurrenceId;
+      state.focusLabel = String(timer.label || state.focusLabel || 'Focus session');
+      state.focusRunning = false;
+      state.focusEndsAt = null;
+      state.focusSeconds = 0;
+      state.focusAlarmActive = true;
+      state.focusAlarmStartedAt = Number(timer.startedAt) || Date.now();
+      persistFocusTimerState();
+    } else if (state.focusAlarmActive) {
+      focusDismissAlarm({ nativeAlreadyStopped: true });
+    }
+  })();
+  const restore = nativeFocusRestorePromise;
+  return restore.finally(() => {
+    if (nativeFocusRestorePromise === restore) nativeFocusRestorePromise = null;
+  });
+}
 async function daysyncScheduleAlarm(alarm) {
   const native = window.SAHRA_NOTIFICATIONS;
   if (!native?.isNative?.()) return false;
@@ -6807,8 +7095,23 @@ async function daysyncScheduleAlarm(alarm) {
     const requested = await native.requestPermission();
     if (requested?.display !== 'granted') throw new Error('Notifications are disabled. Enable them in device settings.');
   }
-  const [hour, minute] = alarm.time.split(':').map(Number);
   const platform = window.Capacitor?.getPlatform?.() || 'web';
+  if (platform === 'android') {
+    const plugin = window.Capacitor.Plugins?.DaySyncAlarm;
+    if (!plugin) throw new Error('The native DaySync alarm service is unavailable. Update the installed app.');
+    const access = await plugin.hasExactAlarmAccess();
+    if (!access.granted) {
+      await plugin.openExactAlarmSettings();
+      return false;
+    }
+    if (!await daysyncSyncAndroidAlarms()) return false;
+    if (!access.fullScreenAllowed) {
+      await plugin.openFullScreenIntentSettings();
+      return 'full-screen-required';
+    }
+    return true;
+  }
+  const [hour, minute] = alarm.time.split(':').map(Number);
   const alarmSound = platform === 'ios' ? 'daysync_alarm.caf' : 'daysync_alarm.wav';
   const schedule = alarm.daily
     ? { on: { hour, minute }, repeats: true, allowWhileIdle: true }
@@ -6838,7 +7141,15 @@ document.addEventListener('submit', async (event) => {
   const alarm = { id: Date.now(), notificationId: Math.floor(Math.random() * 1900000000) + 100000, time, label: String(data.get('label') || 'Alarm').trim() || 'Alarm', daily: data.get('daily') === 'on' };
   state.alarmItems = [...(state.alarmItems || []), alarm];
   localStorage.setItem('daysyncAlarmItems', JSON.stringify(state.alarmItems));
-  try { const scheduled = await daysyncScheduleAlarm(alarm); showToast(scheduled ? 'Alarm saved and notification scheduled.' : 'Alarm saved. Background alerts require the installed mobile app.'); }
+  try {
+    const scheduled = await daysyncScheduleAlarm(alarm);
+    if (scheduled === 'full-screen-required') {
+      showToast('Alarm scheduled. Allow DaySync full-screen alarms in Android settings for lock-screen controls.');
+    } else if (scheduled) showToast('Alarm saved and scheduled.');
+    else if (window.Capacitor?.getPlatform?.() === 'android') {
+      showToast('Alarm saved. Allow Alarms & reminders, then return to DaySync to schedule it.');
+    } else showToast('Alarm saved. Background alerts require the installed mobile app.');
+  }
   catch (error) { console.warn('Alarm notification scheduling failed:', error); showToast(error.message || 'Alarm saved, but notification scheduling failed. Check permissions.'); }
   renderLayout();
 });
@@ -6848,17 +7159,39 @@ document.addEventListener('click', async (event) => {
   if (dismissAlarm || snoozeAlarm) {
     let pending = null;
     try { pending = JSON.parse(localStorage.getItem('daysyncPendingAlarmOpen') || 'null'); } catch (_) {}
+    const alarmPlugin = window.Capacitor?.getPlatform?.() === 'android'
+      ? window.Capacitor.Plugins?.DaySyncAlarm
+      : null;
+    if (alarmPlugin && pending?.id) {
+      try {
+        if (snoozeAlarm) {
+          await alarmPlugin.snoozeAlarm({
+            id: Number(pending.id),
+            occurrenceId: String(pending.occurrenceId || ''),
+          });
+        } else {
+          await alarmPlugin.stopAlarm({
+            id: Number(pending.id),
+            occurrenceId: String(pending.occurrenceId || ''),
+          });
+        }
+      } catch (error) {
+        console.warn('Could not control the native DaySync alarm:', error);
+        showToast(error.message || 'Could not stop the alarm.');
+        return;
+      }
+    }
     if (pending?.notificationId && window.Capacitor?.Plugins?.LocalNotifications) {
       try { await window.Capacitor.Plugins.LocalNotifications.cancel({ notifications: [{ id: Number(pending.notificationId) }] }); } catch (error) { console.warn('Could not dismiss alarm notification', error); }
     }
-    if (snoozeAlarm && window.Capacitor?.Plugins?.LocalNotifications) {
+    if (snoozeAlarm && !alarmPlugin && window.Capacitor?.Plugins?.LocalNotifications) {
       try {
         const platform = window.Capacitor?.getPlatform?.() || 'web';
         await window.Capacitor.Plugins.LocalNotifications.schedule({ notifications: [{
           id: Math.floor(Math.random() * 1900000000) + 100000,
           title: pending?.label || 'DaySync Alarm',
-          body: 'Your snoozed alarm is ringing.',
-          schedule: { at: new Date(Date.now() + 5 * 60 * 1000), allowWhileIdle: true },
+          body: 'Your one-minute snoozed alarm is ringing.',
+          schedule: { at: new Date(Date.now() + 60 * 1000), allowWhileIdle: true },
           sound: platform === 'ios' ? 'daysync_alarm.caf' : 'daysync_alarm.wav',
           channelId: platform === 'android' ? 'daysync-clock-alarm-v3' : undefined,
           extra: { type: 'daysync-alarm', alarmId: String(pending?.id || '') }
@@ -6877,7 +7210,15 @@ document.addEventListener('click', async (event) => {
   const alarm = (state.alarmItems || []).find((item) => String(item.id) === id);
   if (!alarm) return;
   if (window.SAHRA_NOTIFICATIONS?.isNative?.()) {
-    const ids = [{ id: daysyncAlarmNotificationId(alarm) }, ...Array.from({ length: alarm.daily ? 14 : 1 }, (_, i) => ({ id: Number(alarm.id) + i }))];
+    if (window.Capacitor?.getPlatform?.() === 'android') {
+      try { await window.Capacitor.Plugins.DaySyncAlarm.cancelAlarm({ id }); }
+      catch (error) {
+        console.warn('Could not cancel the native alarm:', error);
+        showToast(error.message || 'Could not cancel the alarm.');
+        return;
+      }
+    }
+    const ids = daysyncLegacyAlarmNotificationIds(alarm).map((notificationId) => ({ id: notificationId }));
     try { await window.Capacitor.Plugins.LocalNotifications.cancel({ notifications: ids }); } catch (error) { console.warn('Could not cancel alarm notifications:', error); }
   }
   state.alarmItems = (state.alarmItems || []).filter((item) => String(item.id) !== id);

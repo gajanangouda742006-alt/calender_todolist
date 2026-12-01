@@ -7,6 +7,14 @@ function escapeHtml(value = '') {
     .replace(/'/g, '&#039;');
 }
 
+export function getEntryModalTitle(draft = {}) {
+  if (draft.type === 'asset' && draft.id) return 'Edit Notepad';
+  if (draft.type === 'task') return 'Add Task';
+  if (draft.type === 'mood') return 'Add Mood';
+  if (draft.type === 'note') return 'Add Note';
+  return 'Add Event';
+}
+
 export function renderVaultPage(state) {
   // Grab assets/notes
   const notes = (state?.data?.assets && state.data.assets.length > 0) 

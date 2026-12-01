@@ -8,8 +8,19 @@ function escapeHtml(value = '') {
 }
 
 export function renderAssistantPage(state = {}) {
-  const messages = Array.isArray(state.assistantMessages) && state.assistantMessages.length ? state.assistantMessages : [
-    { role: 'assistant', text: "Hi! I'm Sahra. How can I help you today?" },
+  const defaultGreeting = "Hi! I'm Sahra. How can I help you today?";
+  const messages = Array.isArray(state.assistantMessages) ? state.assistantMessages : [];
+  const greetingIndex = messages.findIndex((message) =>
+    message?.role === 'assistant' && message.text === defaultGreeting
+  );
+  const initialGreeting = greetingIndex >= 0
+    ? messages[greetingIndex]
+    : { role: 'assistant', text: defaultGreeting };
+  const visibleMessages = [
+    initialGreeting,
+    ...messages.filter((message) =>
+      !(message?.role === 'assistant' && message.text === defaultGreeting)
+    ),
   ];
   const disabled = state.assistantLoading ? 'disabled' : '';
   const userInitial = String(state.user?.name || 'Sahra').match(/[A-Za-z]/)?.[0]?.toUpperCase() || 'S';
@@ -31,7 +42,7 @@ export function renderAssistantPage(state = {}) {
       </header>
 
       <div class="assistant-chat">
-        ${messages.map((message) => {
+        ${visibleMessages.map((message) => {
           const isUser = message.role === 'user';
           const isSystem = message.role === 'system';
           if (isSystem) {
