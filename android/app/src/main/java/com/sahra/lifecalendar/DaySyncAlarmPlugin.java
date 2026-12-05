@@ -32,14 +32,35 @@ public class DaySyncAlarmPlugin extends Plugin {
     public void load() {
         IntentFilter filter = new IntentFilter(DaySyncAlarmService.ACTION_TRIGGERED);
         filter.addAction(DaySyncAlarmService.ACTION_STOPPED);
+        filter.addAction(DaySyncAlarmService.ACTION_FOCUS_REPEATED);
+        filter.addAction(DaySyncAlarmService.ACTION_FOCUS_REPEAT_FAILED);
         alarmReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
                 JSObject event = new JSObject();
+                if (DaySyncAlarmService.ACTION_FOCUS_REPEAT_FAILED.equals(intent.getAction())) {
+                    event.put("message", intent.getStringExtra("daysync_focus_error"));
+                    notifyListeners("focusTimerRepeatFailed", event);
+                    return;
+                }
+                if (DaySyncAlarmService.ACTION_FOCUS_REPEATED.equals(intent.getAction())) {
+                    event.put("sessionId", intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_FOCUS_SESSION_ID));
+                    event.put("durationSeconds", intent.getLongExtra(
+                        DaySyncAlarmScheduler.EXTRA_FOCUS_DURATION_SECONDS,
+                        DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS));
+                    event.put("occurrenceId", intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_OCCURRENCE_ID));
+                    event.put("label", intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_LABEL));
+                    event.put("triggerAt", intent.getLongExtra("daysync_focus_trigger_at", 0L));
+                    notifyListeners("focusTimerRepeated", event);
+                    return;
+                }
                 event.put("id", intent.getLongExtra(DaySyncAlarmScheduler.EXTRA_ID, -1L));
                 event.put("occurrenceId", intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_OCCURRENCE_ID));
                 boolean focusTimer = intent.getBooleanExtra(DaySyncAlarmScheduler.EXTRA_FOCUS_TIMER, false);
                 event.put("sessionId", intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_FOCUS_SESSION_ID));
+                event.put("durationSeconds", intent.getLongExtra(
+                    DaySyncAlarmScheduler.EXTRA_FOCUS_DURATION_SECONDS,
+                    DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS));
                 if (DaySyncAlarmService.ACTION_STOPPED.equals(intent.getAction())) {
                     event.put("state", intent.getStringExtra("daysync_alarm_state"));
                     notifyListeners(focusTimer ? "focusAlarmStopped" : "alarmStopped", event);
@@ -191,7 +212,9 @@ public class DaySyncAlarmPlugin extends Plugin {
                 call.getString("sessionId"),
                 call.getString("occurrenceId"),
                 call.getString("label", "Focus session"),
-                call.getLong("triggerAt", 0L));
+                call.getLong("triggerAt", 0L),
+                call.getLong("durationSeconds",
+                    DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS));
             call.resolve();
         } catch (Exception error) {
             call.reject("Unable to schedule the Focus Timer completion alarm", error);
@@ -221,8 +244,11 @@ public class DaySyncAlarmPlugin extends Plugin {
     public void getActiveFocusTimer(PluginCall call) {
         try {
             JSONObject active = DaySyncAlarmScheduler.getActiveFocusOccurrence(getContext());
+            JSONObject scheduled = DaySyncAlarmScheduler.getScheduledFocusTimer(getContext());
             JSObject result = new JSObject();
             result.put("timer", active == null ? JSONObject.NULL : new JSObject(active.toString()));
+            result.put("scheduledTimer", scheduled == null
+                ? JSONObject.NULL : new JSObject(scheduled.toString()));
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Unable to read the active Focus Timer alert", error);
@@ -244,7 +270,9 @@ public class DaySyncAlarmPlugin extends Plugin {
                 return;
             }
             DaySyncAlarmService.startFocusTimer(getContext(), sessionId, occurrenceId,
-                call.getString("label", "Focus session"));
+                call.getString("label", "Focus session"),
+                call.getLong("durationSeconds",
+                    DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS));
             call.resolve();
         } catch (Exception error) {
             call.reject("Unable to present the Focus Timer completion alert", error);

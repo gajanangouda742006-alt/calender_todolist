@@ -18,6 +18,8 @@ INSTALL (Windows PowerShell)
 
 NOTES
 - Session statistics are stored in this browser/device's localStorage; they are not synced to MongoDB.
-- Browser notifications generally require HTTPS/localhost and permission. Browser background timers may be throttled. Native Capacitor local notifications are scheduled at timer start; native app build and notification permission are required.
-- The completion alarm is generated in the app and plays while the page/app is active. A browser/OS may suspend audio in the background.
+- Android Capacitor builds schedule Focus Timer completion with the native AlarmManager and play a separate Focus sound for the existing 20-second alert window. The Android alarm clock keeps its existing sound and 60-second ring limit.
+- On Android 13 and later, allow DaySync notifications. On Android 12 and later, allow Alarms & reminders (exact alarms). On Android 14 and later, allow full-screen notifications for lock-screen presentation; when unavailable, Android may show only a heads-up or lock-screen notification.
+- Some device manufacturers apply extra battery/autostart restrictions. Removing DaySync from Recents is not an explicit force-stop, but Android does not guarantee delivery after the user force-stops the app; reopen DaySync to resume scheduled behavior.
+- Browser timers and non-Android web notifications remain subject to browser and operating-system background limits.
 - This patch is built from the uploaded project snapshot. It does not include .env, credentials, node_modules, or .git.

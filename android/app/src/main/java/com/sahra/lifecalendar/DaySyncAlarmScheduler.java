@@ -23,13 +23,17 @@ final class DaySyncAlarmScheduler {
     static final String EXTRA_DAILY = "daysync_alarm_daily";
     static final String EXTRA_SNOOZED = "daysync_alarm_snoozed";
     static final String EXTRA_OCCURRENCE_ID = "daysync_alarm_occurrence_id";
+    static final String EXTRA_RING_DURATION_MS = "daysync_alarm_ring_duration_ms";
     static final String EXTRA_FOCUS_TIMER = "daysync_focus_timer";
     static final String EXTRA_FOCUS_SESSION_ID = "daysync_focus_session_id";
+    static final String EXTRA_FOCUS_DURATION_SECONDS = "daysync_focus_duration_seconds";
+    static final String EXTRA_FOCUS_ALERT_DURATION_MS = "daysync_focus_alert_duration_ms";
     private static final String PREFS = "daysync_native_alarms";
     private static final String ALARM_PREFIX = "alarm_";
     private static final String SNOOZE_PREFIX = "snooze_";
     private static final String DISMISSED_PREFIX = "dismissed_";
     private static final String FOCUS_TIMER_PREFIX = "focus_timer_";
+    private static final String PENDING_FOCUS_ALERT = "pending_focus_alert";
     private static final String FOCUS_DISMISSED_PREFIX = "focus_dismissed_";
     private static final String FOCUS_FIRED_PREFIX = "focus_fired_";
     private static final String ACTIVE_OCCURRENCE = "active_occurrence";
@@ -72,10 +76,11 @@ final class DaySyncAlarmScheduler {
     }
 
     static void scheduleFocusTimer(Context context, String sessionId, String occurrenceId,
-                                   String label, long triggerAt) throws JSONException {
+                                   String label, long triggerAt, long durationSeconds) throws JSONException {
         if (!hasExactAlarmAccess(context)) {
             throw new SecurityException("Allow Alarms & reminders to schedule the Focus Timer.");
         }
+        DaySyncAlarmRingPolicy.validatedFocusDurationSeconds(durationSeconds);
         if (sessionId == null || sessionId.isEmpty() || occurrenceId == null || occurrenceId.isEmpty()) {
             throw new IllegalArgumentException("Focus Timer session and occurrence IDs are required.");
         }
@@ -89,7 +94,9 @@ final class DaySyncAlarmScheduler {
             .put("sessionId", sessionId)
             .put("occurrenceId", occurrenceId)
             .put("label", label == null || label.isEmpty() ? "Focus session" : label)
-            .put("triggerAt", triggerAt);
+            .put("triggerAt", triggerAt)
+            .put("durationSeconds", durationSeconds)
+            .put("alertDurationMs", DaySyncAlarmRingPolicy.FOCUS_ALERT_DURATION_MS);
         scheduleFocusAt(context, timer, triggerAt);
         preferences(context).edit()
             .putString(focusTimerKey(occurrenceId), timer.toString())
@@ -103,6 +110,10 @@ final class DaySyncAlarmScheduler {
         android.content.SharedPreferences prefs = preferences(context);
         long now = System.currentTimeMillis();
         android.content.SharedPreferences.Editor edit = prefs.edit();
+        JSONObject pending = getPendingFocusTimer(context);
+        if (pending != null && occurrenceId.equals(pending.optString("occurrenceId", ""))) {
+            edit.remove(PENDING_FOCUS_ALERT);
+        }
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
             if ((entry.getKey().startsWith(FOCUS_DISMISSED_PREFIX)
                 || entry.getKey().startsWith(FOCUS_FIRED_PREFIX))
@@ -115,6 +126,54 @@ final class DaySyncAlarmScheduler {
             .remove(focusTimerKey(occurrenceId))
             .putLong(FOCUS_DISMISSED_PREFIX + occurrenceId, now)
             .apply();
+    }
+
+    static JSONObject getScheduledFocusTimer(Context context) {
+        Map<String, ?> records = preferences(context).getAll();
+        JSONObject scheduled = null;
+        for (Map.Entry<String, ?> entry : records.entrySet()) {
+            if (!entry.getKey().startsWith(FOCUS_TIMER_PREFIX)) continue;
+            try {
+                JSONObject timer = new JSONObject(String.valueOf(entry.getValue()));
+                String occurrenceId = timer.optString("occurrenceId", "");
+                if (occurrenceId.isEmpty() || timer.optBoolean("alertOnly", false)
+                    || isFocusDismissed(context, occurrenceId)) continue;
+                if (scheduled == null || timer.optLong("triggerAt") > scheduled.optLong("triggerAt")) {
+                    scheduled = timer;
+                }
+            } catch (JSONException error) {
+                preferences(context).edit().remove(entry.getKey()).apply();
+            }
+        }
+        return scheduled;
+    }
+
+    static boolean queueFocusTimer(Context context, JSONObject timer) {
+        String occurrenceId = timer.optString("occurrenceId", "");
+        if (occurrenceId.isEmpty() || isFocusDismissed(context, occurrenceId)) return false;
+        JSONObject pending = getPendingFocusTimer(context);
+        if (pending != null) {
+            return occurrenceId.equals(pending.optString("occurrenceId", ""));
+        }
+        preferences(context).edit().putString(PENDING_FOCUS_ALERT, timer.toString()).apply();
+        return true;
+    }
+
+    static JSONObject getPendingFocusTimer(Context context) {
+        String value = preferences(context).getString(PENDING_FOCUS_ALERT, null);
+        if (value == null) return null;
+        try {
+            return new JSONObject(value);
+        } catch (JSONException error) {
+            preferences(context).edit().remove(PENDING_FOCUS_ALERT).apply();
+            return null;
+        }
+    }
+
+    static JSONObject takePendingFocusTimer(Context context) {
+        JSONObject pending = getPendingFocusTimer(context);
+        preferences(context).edit().remove(PENDING_FOCUS_ALERT).apply();
+        return pending;
     }
 
     static JSONObject consumeFocusTimer(Context context, String occurrenceId) {
@@ -145,7 +204,8 @@ final class DaySyncAlarmScheduler {
     static void setActiveFocusOccurrence(Context context, JSONObject occurrence) {
         try {
             occurrence.put("deadlineAt", System.currentTimeMillis()
-                + DaySyncAlarmRingPolicy.FOCUS_ALERT_DURATION_MS);
+                + occurrence.optLong("alertDurationMs",
+                    DaySyncAlarmRingPolicy.FOCUS_ALERT_DURATION_MS));
             preferences(context).edit().putString(ACTIVE_FOCUS_OCCURRENCE, occurrence.toString()).apply();
         } catch (JSONException error) {
             throw new IllegalArgumentException("Invalid Focus Timer occurrence.", error);
@@ -294,7 +354,8 @@ final class DaySyncAlarmScheduler {
 
     static void setActiveOccurrence(Context context, JSONObject occurrence) {
         try {
-            occurrence.put("deadlineAt", System.currentTimeMillis() + DaySyncAlarmService.MAX_RING_DURATION_MS);
+            occurrence.put("deadlineAt", System.currentTimeMillis()
+                + occurrence.optLong("ringDurationMs", DaySyncAlarmService.MAX_RING_DURATION_MS));
             preferences(context).edit().putString(ACTIVE_OCCURRENCE, occurrence.toString()).apply();
         } catch (JSONException error) {
             throw new IllegalArgumentException("Invalid alarm occurrence.", error);
@@ -329,11 +390,14 @@ final class DaySyncAlarmScheduler {
     }
 
     static void restoreAfterBoot(Context context) {
+        JSONObject activeAlarm = getActiveOccurrenceWithoutExpiry(context);
+        JSONObject activeFocus = getActiveFocusOccurrenceWithoutExpiry(context);
+        if (!hasExactAlarmAccess(context)) return;
         preferences(context).edit()
             .remove(ACTIVE_OCCURRENCE)
             .remove(ACTIVE_FOCUS_OCCURRENCE)
             .apply();
-        if (!hasExactAlarmAccess(context)) return;
+        long now = System.currentTimeMillis();
         Map<String, ?> records = preferences(context).getAll();
         ArrayList<JSONObject> alarms = new ArrayList<>();
         ArrayList<JSONObject> snoozes = new ArrayList<>();
@@ -386,6 +450,67 @@ final class DaySyncAlarmScheduler {
             long triggerAt = Math.max(System.currentTimeMillis(), timer.optLong("triggerAt"));
             scheduleFocusAt(context, timer, triggerAt);
         }
+        if (activeAlarm != null) {
+            long id = activeAlarm.optLong("id", -1L);
+            String occurrenceId = activeAlarm.optString("occurrenceId", "");
+            long remaining = activeAlarm.optLong("deadlineAt") - now;
+            if (id >= 0L && !occurrenceId.isEmpty() && remaining > 0L
+                && !isDismissed(context, occurrenceId)) {
+                scheduleAt(context, id, activeAlarm.optString("label", "Alarm"),
+                    activeAlarm.optString("time", ""), activeAlarm.optBoolean("daily", false),
+                    now + 1_000L, activeAlarm.optBoolean("snoozed", false),
+                    occurrenceId, remaining);
+            } else if (id >= 0L && !occurrenceId.isEmpty()) {
+                dismissOccurrence(context, id, occurrenceId);
+            }
+        }
+        if (activeFocus != null) {
+            String occurrenceId = activeFocus.optString("occurrenceId", "");
+            long remaining = activeFocus.optLong("deadlineAt") - now;
+            if (!occurrenceId.isEmpty() && remaining > 0L
+                && !isFocusDismissed(context, occurrenceId)) {
+                try {
+                    JSONObject alert = new JSONObject()
+                        .put("sessionId", activeFocus.optString("sessionId", ""))
+                        .put("occurrenceId", occurrenceId)
+                        .put("label", activeFocus.optString("label", "Focus session"))
+                        .put("durationSeconds", activeFocus.optLong("durationSeconds",
+                            DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS))
+                        .put("alertDurationMs", remaining)
+                        .put("triggerAt", now + 1_000L)
+                        .put("alertOnly", true);
+                    preferences(context).edit()
+                        .remove(FOCUS_FIRED_PREFIX + occurrenceId)
+                        .putString(focusTimerKey(occurrenceId), alert.toString())
+                        .apply();
+                    scheduleFocusAt(context, alert, alert.optLong("triggerAt"));
+                } catch (JSONException error) {
+                    throw new IllegalStateException("Could not restore a ringing Focus Timer alert.", error);
+                }
+            } else if (!occurrenceId.isEmpty()) {
+                dismissFocusOccurrence(context, occurrenceId);
+            }
+        }
+        JSONObject pendingFocus = takePendingFocusTimer(context);
+        if (pendingFocus != null) {
+            String occurrenceId = pendingFocus.optString("occurrenceId", "");
+            if (!occurrenceId.isEmpty() && !isFocusDismissed(context, occurrenceId)) {
+                long duration = pendingFocus.optLong("durationSeconds",
+                    DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS);
+                try {
+                    DaySyncAlarmRingPolicy.validatedFocusDurationSeconds(duration);
+                    pendingFocus.put("triggerAt", System.currentTimeMillis() + 1_000L);
+                    pendingFocus.put("alertOnly", true);
+                    preferences(context).edit()
+                        .remove(FOCUS_FIRED_PREFIX + occurrenceId)
+                        .putString(focusTimerKey(occurrenceId), pendingFocus.toString())
+                        .apply();
+                    scheduleFocusAt(context, pendingFocus, pendingFocus.optLong("triggerAt"));
+                } catch (JSONException | IllegalArgumentException error) {
+                    throw new IllegalStateException("Could not restore a queued Focus Timer alert.", error);
+                }
+            }
+        }
     }
 
     private static JSONObject getActiveFocusOccurrenceWithoutExpiry(Context context) {
@@ -429,7 +554,8 @@ final class DaySyncAlarmScheduler {
         Intent intent = alarmIntent(context, id, true, occurrenceId)
             .putExtra(EXTRA_LABEL, snooze.optString("label", "Alarm"))
             .putExtra(EXTRA_TIME, snooze.optString("time", ""))
-            .putExtra(EXTRA_DAILY, snooze.optBoolean("daily", false));
+            .putExtra(EXTRA_DAILY, snooze.optBoolean("daily", false))
+            .putExtra(EXTRA_RING_DURATION_MS, DaySyncAlarmService.MAX_RING_DURATION_MS);
         PendingIntent receiver = PendingIntent.getBroadcast(context,
             requestCode(id, true, occurrenceId), intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -445,6 +571,10 @@ final class DaySyncAlarmScheduler {
             .putExtra(EXTRA_FOCUS_TIMER, true)
             .putExtra(EXTRA_FOCUS_SESSION_ID, timer.optString("sessionId", ""))
             .putExtra(EXTRA_OCCURRENCE_ID, occurrenceId)
+            .putExtra(EXTRA_FOCUS_DURATION_SECONDS, timer.optLong("durationSeconds",
+                DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS))
+            .putExtra(EXTRA_FOCUS_ALERT_DURATION_MS, timer.optLong("alertDurationMs",
+                DaySyncAlarmRingPolicy.FOCUS_ALERT_DURATION_MS))
             .putExtra(EXTRA_LABEL, timer.optString("label", "Focus session"));
         PendingIntent receiver = PendingIntent.getBroadcast(context,
             occurrenceId.hashCode(), intent,
@@ -467,10 +597,18 @@ final class DaySyncAlarmScheduler {
     private static void scheduleAt(Context context, long id, String label, String time,
                                    boolean daily, long triggerAt, boolean snoozed,
                                    String occurrenceId) {
+        scheduleAt(context, id, label, time, daily, triggerAt, snoozed,
+            occurrenceId, DaySyncAlarmService.MAX_RING_DURATION_MS);
+    }
+
+    private static void scheduleAt(Context context, long id, String label, String time,
+                                   boolean daily, long triggerAt, boolean snoozed,
+                                   String occurrenceId, long ringDurationMs) {
         Intent intent = alarmIntent(context, id, snoozed, occurrenceId)
             .putExtra(EXTRA_LABEL, label)
             .putExtra(EXTRA_TIME, time)
-            .putExtra(EXTRA_DAILY, daily);
+            .putExtra(EXTRA_DAILY, daily)
+            .putExtra(EXTRA_RING_DURATION_MS, ringDurationMs);
         PendingIntent receiver = PendingIntent.getBroadcast(context,
             requestCode(id, snoozed, occurrenceId), intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

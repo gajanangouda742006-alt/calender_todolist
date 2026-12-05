@@ -20,6 +20,8 @@ public class DaySyncAlarmActivity extends Activity {
     private String occurrenceId;
     private String label;
     private String time;
+    private String sessionId;
+    private long focusDurationSeconds;
     private boolean focusTimer;
     private BroadcastReceiver stoppedReceiver;
 
@@ -41,9 +43,20 @@ public class DaySyncAlarmActivity extends Activity {
     protected void onStart() {
         super.onStart();
         IntentFilter filter = new IntentFilter(DaySyncAlarmService.ACTION_STOPPED);
+        filter.addAction(DaySyncAlarmService.ACTION_FOCUS_REPEATED);
+        filter.addAction(DaySyncAlarmService.ACTION_FOCUS_REPEAT_FAILED);
         stoppedReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(android.content.Context context, Intent intent) {
+                if (DaySyncAlarmService.ACTION_FOCUS_REPEATED.equals(intent.getAction())) {
+                    finish();
+                    return;
+                }
+                if (DaySyncAlarmService.ACTION_FOCUS_REPEAT_FAILED.equals(intent.getAction())) {
+                    android.widget.Toast.makeText(DaySyncAlarmActivity.this,
+                        "Could not repeat the Focus Timer.", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
                 String stoppedOccurrence = intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_OCCURRENCE_ID);
                 if (occurrenceId != null && occurrenceId.equals(stoppedOccurrence)) finish();
             }
@@ -76,6 +89,10 @@ public class DaySyncAlarmActivity extends Activity {
         alarmId = intent.getLongExtra(DaySyncAlarmScheduler.EXTRA_ID, -1L);
         occurrenceId = intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_OCCURRENCE_ID);
         focusTimer = intent.getBooleanExtra(DaySyncAlarmScheduler.EXTRA_FOCUS_TIMER, false);
+        sessionId = intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_FOCUS_SESSION_ID);
+        focusDurationSeconds = intent.getLongExtra(
+            DaySyncAlarmScheduler.EXTRA_FOCUS_DURATION_SECONDS,
+            DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS);
         label = intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_LABEL);
         time = intent.getStringExtra(DaySyncAlarmScheduler.EXTRA_TIME);
 
@@ -98,14 +115,24 @@ public class DaySyncAlarmActivity extends Activity {
         layout.addView(alarmLabel);
 
         Button stop = new Button(this);
-        stop.setText(focusTimer ? "Dismiss" : "Stop");
+        stop.setText("Stop");
         stop.setTextSize(22);
         stop.setMinHeight(dp(76));
         stop.setOnClickListener(view -> finishAlarm(false));
         layout.addView(stop, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        if (!focusTimer) {
+        if (focusTimer) {
+            Button repeat = new Button(this);
+            repeat.setText("Repeat");
+            repeat.setTextSize(20);
+            repeat.setMinHeight(dp(76));
+            repeat.setOnClickListener(view -> repeatFocusTimer());
+            LinearLayout.LayoutParams repeatParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            repeatParams.topMargin = 12;
+            layout.addView(repeat, repeatParams);
+        } else {
             Button snooze = new Button(this);
             snooze.setText("Snooze 1 minute");
             snooze.setTextSize(20);
@@ -140,6 +167,16 @@ public class DaySyncAlarmActivity extends Activity {
         if (alarmId >= 0L && occurrenceId != null) {
             if (snooze) DaySyncAlarmService.snooze(this, alarmId, occurrenceId, false);
             else DaySyncAlarmService.stop(this, alarmId, occurrenceId);
+        }
+    }
+
+    private void repeatFocusTimer() {
+        try {
+            DaySyncAlarmService.repeatFocusTimer(this, sessionId, occurrenceId,
+                label == null ? "Focus session" : label, focusDurationSeconds);
+        } catch (RuntimeException error) {
+            android.widget.Toast.makeText(this, "Could not repeat the Focus Timer.",
+                android.widget.Toast.LENGTH_LONG).show();
         }
     }
 }

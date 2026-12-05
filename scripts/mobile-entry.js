@@ -55,6 +55,16 @@ async function configureNativeShell() {
           detail: timer,
         }));
       }).catch((error) => console.warn('Native Focus Timer stop listener registration failed:', error));
+      void alarmPlugin.addListener('focusTimerRepeated', (timer) => {
+        window.dispatchEvent(new CustomEvent('daysync:native-focus-repeated', {
+          detail: timer,
+        }));
+      }).catch((error) => console.warn('Native Focus Timer repeat listener registration failed:', error));
+      void alarmPlugin.addListener('focusTimerRepeatFailed', (error) => {
+        window.dispatchEvent(new CustomEvent('daysync:native-focus-repeat-failed', {
+          detail: error,
+        }));
+      }).catch((error) => console.warn('Native Focus Timer repeat error listener registration failed:', error));
     }
   }
 

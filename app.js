@@ -2636,6 +2636,12 @@ async function focusScheduleNotification(seconds) {
       if (!plugin?.scheduleFocusTimer || !state.focusSessionId || !state.focusOccurrenceId) {
         throw new Error('The native Focus Timer service is unavailable. Update DaySync to schedule background completion alerts.');
       }
+      await LocalNotifications.cancel({
+        notifications: [{ id: focusCompletionNotificationId }],
+      });
+      await LocalNotifications.removeDeliveredNotifications({
+        notifications: [{ id: focusCompletionNotificationId }],
+      });
       let permission = await LocalNotifications.checkPermissions();
       if (permission.display !== 'granted') permission = await LocalNotifications.requestPermissions();
       if (permission.display !== 'granted') {
@@ -2657,6 +2663,7 @@ async function focusScheduleNotification(seconds) {
         occurrenceId: String(state.focusOccurrenceId),
         label: String(state.focusLabel || 'Focus session'),
         triggerAt: Number(state.focusEndsAt) || Date.now() + Math.max(1, seconds) * 1000,
+        durationSeconds: Number(state.focusInitialSeconds) || 1500,
       });
       if (result?.needsExactAlarmAccess) {
         showToast('Allow DaySync Alarms & reminders, then resume the Focus Timer.');
@@ -2672,15 +2679,16 @@ async function focusScheduleNotification(seconds) {
       return;
     }
     const platform = window.Capacitor?.getPlatform?.() || 'web';
-    const alarmSound = platform === 'ios' ? 'daysync_alarm.caf' : 'daysync_alarm.wav';
+    const alarmSound = platform === 'ios' ? 'daysync_alarm.caf'
+      : platform === 'android' ? 'daysync_focus.wav' : 'daysync_alarm.wav';
     await LocalNotifications.schedule({ notifications: [{
       id: focusCompletionNotificationId,
       title: 'Focus session complete',
-      body: `${state.focusLabel || 'Your focus session'} is finished. Tap Reset to start another session.`,
+      body: `${state.focusLabel || 'Your focus session'} is finished. Tap Repeat to start another session.`,
       schedule: { at: new Date(Date.now() + Math.max(1, seconds) * 1000), allowWhileIdle: true },
       sound: alarmSound,
-      channelId: platform === 'android' ? 'daysync-focus-alarm-v2' : undefined,
-      actionTypeId: 'daysync-focus-alarm',
+      channelId: platform === 'android' ? 'daysync-focus-alarm-v3' : undefined,
+      actionTypeId: 'daysync-focus-alarm-v2',
       autoCancel: false,
       ongoing: true,
       foreground: true,
@@ -2787,7 +2795,7 @@ function focusTick() {
   focusUpdateClock();
   if (state.focusSeconds <= 0) focusFinish();
 }
-function focusStartTicker({ resume = false } = {}) {
+function focusStartTicker({ resume = false, scheduleNotification = true } = {}) {
   clearInterval(focusTicker);
   state.focusRunning = true;
   if (!resume || !state.focusEndsAt) state.focusEndsAt = Date.now() + Math.max(1, state.focusSeconds) * 1000;
@@ -2798,7 +2806,7 @@ function focusStartTicker({ resume = false } = {}) {
   state.focusAlarmStartedAt = null;
   lastFocusPersistedSecond = -1;
   persistFocusTimerState();
-  void focusScheduleNotification(state.focusSeconds);
+  if (scheduleNotification) void focusScheduleNotification(state.focusSeconds);
   focusTick();
   if (state.focusRunning) focusTicker = setInterval(focusTick, 1000);
   renderLayout();
@@ -2841,6 +2849,24 @@ function focusDismissAlarm({
   persistFocusTimerState();
   renderLayout();
 }
+async function repeatFocusFromCompletion(expectedSessionId = null) {
+  if (expectedSessionId && state.focusSessionId
+    && expectedSessionId !== String(state.focusSessionId)) return;
+  const occurrenceId = state.focusOccurrenceId;
+  focusStopAudio();
+  await focusCancelNotification({ removeDelivered: true, occurrenceId });
+  state.focusAlarmActive = false;
+  state.focusAlarmStartedAt = null;
+  state.focusRunning = false;
+  state.focusEndsAt = null;
+  state.focusOccurrenceId = null;
+  state.focusSeconds = Math.max(1, Number(state.focusInitialSeconds) || 1500);
+  state.focusSessionId = null;
+  state.view = 'focus';
+  clearInterval(focusTicker); focusTicker = null;
+  persistFocusTimerState();
+  focusStartTicker();
+}
 function renderFocusAlarmOverlay() {
   document.getElementById('daysync-focus-alarm-overlay')?.remove();
   if (!state.focusAlarmActive) return;
@@ -2851,7 +2877,7 @@ function renderFocusAlarmOverlay() {
   banner.setAttribute('aria-live', 'assertive');
   banner.innerHTML = `
     <div class="daysync-focus-alarm-copy"><span class="daysync-focus-alarm-icon" aria-hidden="true">⏱</span><div><strong>Focus session completed</strong><p>${escapeHtml(state.focusLabel || 'Your focus session')} is finished.</p></div></div>
-    <div class="daysync-focus-alarm-actions"><button type="button" data-focus-alarm-action="stop">Stop</button><button type="button" data-focus-alarm-action="reset">Reset</button></div>`;
+    <div class="daysync-focus-alarm-actions"><button type="button" data-focus-alarm-action="stop">Stop</button><button type="button" data-focus-alarm-action="repeat">Repeat</button></div>`;
   document.body.appendChild(banner);
 }
 function handleFocusAlarmAction({ actionId, sessionId } = {}) {
@@ -2859,21 +2885,56 @@ function handleFocusAlarmAction({ actionId, sessionId } = {}) {
   if (expected && state.focusSessionId && expected !== String(state.focusSessionId)) return;
   if (state.focusRunning && state.focusEndsAt && state.focusEndsAt <= Date.now()) focusFinish();
   if (actionId === 'stop') focusDismissAlarm({ expectedSessionId: expected });
+  if (actionId === 'repeat') void repeatFocusFromCompletion(expected);
   if (actionId === 'reset') focusDismissAlarm({ reset: true, expectedSessionId: expected });
+  if (actionId === 'open') { state.view = 'focus'; renderLayout(); }
 }
 window.SAHRA_HANDLE_FOCUS_ALARM_ACTION = handleFocusAlarmAction;
 
-window.addEventListener('daysync:native-focus-triggered', (event) => {
-  const timer = event.detail || {};
+function applyNativeFocusTimerSchedule(timer = {}) {
   const sessionId = String(timer.sessionId || '');
   const occurrenceId = String(timer.occurrenceId || '');
-  if (!sessionId || !occurrenceId) return;
-  if (state.focusSessionId && state.focusSessionId !== sessionId) {
-    void window.Capacitor?.Plugins?.DaySyncAlarm?.cancelFocusTimer?.({ occurrenceId });
-    return;
-  }
-  if (!state.focusSessionId) state.focusSessionId = sessionId;
-  if (!state.focusAlarmActive && state.focusLastCompletedId !== sessionId) {
+  const triggerAt = Number(timer.triggerAt) || 0;
+  if (!sessionId || !occurrenceId || triggerAt <= 0) return false;
+  const duration = Math.max(60, Math.min(180 * 60, Number(timer.durationSeconds) || 1500));
+  state.focusInitialSeconds = duration;
+  state.focusLabel = String(timer.label || state.focusLabel || 'Focus session');
+  state.focusSessionId = sessionId;
+  state.focusOccurrenceId = occurrenceId;
+  state.focusRunning = true;
+  state.focusEndsAt = triggerAt;
+  state.focusSeconds = Math.max(0, Math.ceil((triggerAt - Date.now()) / 1000));
+  state.focusAlarmActive = false;
+  state.focusAlarmStartedAt = null;
+  persistFocusTimerState();
+  focusStartTicker({ resume: true, scheduleNotification: false });
+  return true;
+}
+
+function applyNativeFocusCompletion(timer = {}) {
+  const sessionId = String(timer.sessionId || '');
+  const occurrenceId = String(timer.occurrenceId || '');
+  if (!sessionId || !occurrenceId) return false;
+  const localSessionId = String(state.focusSessionId || '');
+  const localSessionUnfinished = Boolean(localSessionId
+    && state.focusLastCompletedId !== localSessionId
+    && !state.focusAlarmActive
+    && (state.focusRunning
+      ? Number(state.focusEndsAt) > Date.now()
+      : Number(state.focusSeconds) > 0));
+  if (localSessionId && localSessionId !== sessionId && localSessionUnfinished) return false;
+
+  const duration = Math.max(60, Math.min(180 * 60,
+    Number(timer.durationSeconds) || state.focusInitialSeconds || 1500));
+  state.focusSessionId = sessionId;
+  state.focusInitialSeconds = duration;
+  state.focusLabel = String(timer.label || state.focusLabel || 'Focus session');
+  if (state.focusLastCompletedId !== sessionId) {
+    state.focusOccurrenceId = occurrenceId;
+    state.focusRunning = false;
+    state.focusEndsAt = null;
+    state.focusSeconds = 0;
+    state.focusAlarmActive = false;
     focusFinish({ nativeTriggered: true });
   }
   state.focusSessionId = sessionId;
@@ -2883,8 +2944,27 @@ window.addEventListener('daysync:native-focus-triggered', (event) => {
   state.focusEndsAt = null;
   state.focusSeconds = 0;
   state.focusAlarmActive = true;
-  state.focusAlarmStartedAt = Date.now();
+  state.focusAlarmStartedAt = Number(timer.startedAt) || Date.now();
   persistFocusTimerState();
+  return true;
+}
+
+window.addEventListener('daysync:native-focus-repeated', (event) => {
+  applyNativeFocusTimerSchedule(event.detail || {});
+});
+
+window.addEventListener('daysync:native-focus-repeat-failed', (event) => {
+  showToast(event.detail?.message || 'Could not repeat the Focus Timer.');
+});
+
+window.addEventListener('daysync:native-focus-triggered', (event) => {
+  const timer = event.detail || {};
+  if (!applyNativeFocusCompletion(timer)) {
+    void window.Capacitor?.Plugins?.DaySyncAlarm?.cancelFocusTimer?.({
+      occurrenceId: String(timer.occurrenceId || ''),
+    });
+    return;
+  }
   renderLayout();
 });
 
@@ -5652,6 +5732,18 @@ if (!window.__daysyncUnifiedBackFixBound) {
     }
     const generation = state.assistantGeneration;
     if (addUserMessage) state.assistantMessages.push({ role: 'user', text: message });
+    let currentMessageIndex = state.assistantMessages.length - 1;
+    for (let index = state.assistantMessages.length - 1; index >= 0; index -= 1) {
+      if (state.assistantMessages[index]?.role === 'user' && state.assistantMessages[index]?.text === message) {
+        currentMessageIndex = index;
+        break;
+      }
+    }
+    const conversationHistory = state.assistantMessages
+      .slice(0, currentMessageIndex)
+      .filter((entry) => ['user', 'assistant'].includes(entry?.role) && typeof entry.text === 'string')
+      .slice(-8)
+      .map((entry) => ({ role: entry.role, text: entry.text.slice(0, 500) }));
     state.assistantForceScroll = true;
     state.assistantLoading = true;
     renderLayout();
@@ -5665,7 +5757,7 @@ if (!window.__daysyncUnifiedBackFixBound) {
           response = await apiRequest('/api/assistant/chat', {
             method: 'POST',
             signal: controller.signal,
-            body: JSON.stringify({ message, requestId }),
+            body: JSON.stringify({ message, requestId, conversationHistory }),
           });
           break;
         } catch (error) {
@@ -7060,23 +7152,17 @@ function daysyncRestoreNativeFocusOccurrence() {
       throw new Error('The native Focus Timer service is unavailable. Update the installed app.');
     }
     const result = await plugin.getActiveFocusTimer();
+    const scheduledTimer = result?.scheduledTimer;
+    if (scheduledTimer?.occurrenceId && Number(scheduledTimer.triggerAt) > 0) {
+      applyNativeFocusTimerSchedule(scheduledTimer);
+      return;
+    }
     const timer = result?.timer;
     if (timer?.occurrenceId) {
-      const occurrenceId = String(timer.occurrenceId);
-      const sessionId = String(timer.sessionId || '');
-      if (sessionId && state.focusSessionId && state.focusSessionId !== sessionId) {
-        await plugin.cancelFocusTimer({ occurrenceId });
+      if (!applyNativeFocusCompletion(timer)) {
+        await plugin.cancelFocusTimer({ occurrenceId: String(timer.occurrenceId) });
         return;
       }
-      if (sessionId) state.focusSessionId = sessionId;
-      state.focusOccurrenceId = occurrenceId;
-      state.focusLabel = String(timer.label || state.focusLabel || 'Focus session');
-      state.focusRunning = false;
-      state.focusEndsAt = null;
-      state.focusSeconds = 0;
-      state.focusAlarmActive = true;
-      state.focusAlarmStartedAt = Number(timer.startedAt) || Date.now();
-      persistFocusTimerState();
     } else if (state.focusAlarmActive) {
       focusDismissAlarm({ nativeAlreadyStopped: true });
     }

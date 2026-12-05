@@ -13883,8 +13883,8 @@ body.keyboard-open .entry-modal-backdrop[data-entry-modal-portal="true"] .entry-
   }
 }
 
-@media (max-width: 760px) {
-  #app > .assistant-screen .assistant-chat {
+@media (max-width: 1024px) {
+  #app > .assistant-screen > .assistant-chat {
     padding-top: 16px !important;
   }
 }

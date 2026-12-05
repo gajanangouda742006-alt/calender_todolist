@@ -866,7 +866,7 @@ function parseAssistantTransaction(message, timeZone) {
   };
 }
 
-async function handleAssistantIntent(userId, message, requestId, weatherSnapshot = null) {
+async function handleAssistantIntent(userId, message, requestId, weatherSnapshot = null, conversationHistory = []) {
   const lower = String(message).toLowerCase();
 
   if (/(^|\s)(hi|hii|hiii|hello|hey)(\s|$)/i.test(message) || /^(hey there|good morning|good evening|good afternoon)\b/i.test(lower)) {
@@ -892,6 +892,7 @@ async function handleAssistantIntent(userId, message, requestId, weatherSnapshot
     userId,
     message,
     timeZone: userTimeZone,
+    conversationHistory,
     models: { Task, Event, Goal, GoalAchievement, Habit, HabitLog, Mood, Reminder, Note, Asset, Transaction, FocusSession },
   });
   if (intelligenceResult) return intelligenceResult;
@@ -1239,6 +1240,13 @@ router.post('/assistant/chat', verifyToken, assistantRateLimit, async (req, res)
       return res.status(400).json({ message: 'A valid assistant request ID is required.' });
     }
 
+    const conversationHistory = Array.isArray(req.body?.conversationHistory)
+      ? req.body.conversationHistory
+        .slice(-8)
+        .filter((entry) => entry && ['user', 'assistant'].includes(entry.role) && typeof entry.text === 'string')
+        .map((entry) => ({ role: entry.role, text: entry.text.trim().slice(0, 500) }))
+        .filter((entry) => entry.text)
+      : [];
     const weatherInput = req.body?.weatherSnapshot && typeof req.body.weatherSnapshot === 'object' ? req.body.weatherSnapshot : null;
     const weatherSnapshot = weatherInput ? {
       updatedAt: weatherInput.updatedAt,
@@ -1250,7 +1258,7 @@ router.post('/assistant/chat', verifyToken, assistantRateLimit, async (req, res)
       },
       rainChance: Number(weatherInput.rainChance),
     } : null;
-    const result = await handleAssistantIntent(req.user.id, message, requestId, weatherSnapshot);
+    const result = await handleAssistantIntent(req.user.id, message, requestId, weatherSnapshot, conversationHistory);
     return res.status(200).json({
       message: result.message || 'Sahra is temporarily unavailable. Please try again.',
       action: result.action || 'respond',

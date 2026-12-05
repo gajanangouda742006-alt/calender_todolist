@@ -45,13 +45,13 @@ test('renders real user and assistant messages normally', () => {
 
 test('keeps the greeting below the Assistant header without changing other pages', async () => {
   const source = await readFile(new URL('../style.css', import.meta.url), 'utf8');
-  assert.match(source, /#app > \.assistant-screen \.assistant-chat\s*\{[^}]*padding-top:\s*16px\s*!important/s);
+  assert.match(source, /@media\s*\(max-width:\s*1024px\)\s*\{\s*#app > \.assistant-screen > \.assistant-chat\s*\{\s*padding-top:\s*16px\s*!important;/);
 });
 
 test('Clear Chat restores the default greeting without sending it as a user message', async () => {
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   assert.match(source, /clearAssistantButton[\s\S]*?state\.assistantMessages\s*=\s*\[\s*\{\s*role:\s*'assistant',\s*text:\s*"Hi! I'm Sahra\. How can I help you today\?"\s*\}/);
-  assert.match(source, /JSON\.stringify\(\{\s*message,\s*requestId\s*\}\)/);
+  assert.match(source, /JSON\.stringify\(\{\s*message,\s*requestId,\s*conversationHistory\s*\}\)/);
 });
 
 test('Focus Timer uses the native Android completion service and a one-second UI ticker', async () => {

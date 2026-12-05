@@ -119,7 +119,7 @@ async function cancelAllSahraNotifications() {
 }
 
 function processFocusActionWhenReady(action) {
-  if (!action || !['stop', 'reset'].includes(action.actionId)) return;
+  if (!action || !['stop', 'repeat', 'open'].includes(action.actionId)) return;
   // On a cold launch the module can receive the native action before app.js restores
   // timer state. Persist the action, then let app.js apply it after restoration.
   if (!window.SAHRA_FOCUS_TIMER_READY || typeof window.SAHRA_HANDLE_FOCUS_ALARM_ACTION !== 'function') {
@@ -138,7 +138,7 @@ async function configureNotificationTapHandling() {
         id: 'daysync-focus-alarm-v2',
         actions: [
           { id: 'stop', title: 'Stop', destructive: true, foreground: true },
-          { id: 'reset', title: 'Reset', foreground: true },
+          { id: 'repeat', title: 'Repeat', foreground: true },
         ],
       }],
     });
@@ -178,12 +178,12 @@ async function configureNotificationTapHandling() {
         lights: true,
       },
       {
-        id: 'daysync-focus-alarm',
+        id: 'daysync-focus-alarm-v3',
         name: 'DaySync Focus Timer (custom sound)',
         description: 'Focus session completion alarm',
         importance: 5,
         visibility: 1,
-        sound: 'daysync_alarm.wav',
+        sound: 'daysync_focus.wav',
         vibration: true,
         lights: true,
       },
@@ -202,7 +202,7 @@ async function configureNotificationTapHandling() {
     const extra = notification.extra || {};
     const actionId = String(action?.actionId || 'tap').toLowerCase();
     if (extra.type === 'focus-alarm') {
-      const focusAction = ['stop', 'reset'].includes(actionId) ? actionId : 'reset';
+      const focusAction = ['stop', 'repeat'].includes(actionId) ? actionId : 'open';
       processFocusActionWhenReady({ actionId: focusAction, sessionId: String(extra.sessionId || '') });
       void LocalNotifications.cancel({ notifications: [{ id: notification.id }] }).catch(() => {});
       void LocalNotifications.removeDeliveredNotifications({ notifications: [{ id: notification.id }] }).catch(() => {});

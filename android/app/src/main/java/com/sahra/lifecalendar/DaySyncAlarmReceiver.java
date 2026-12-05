@@ -20,7 +20,9 @@ public class DaySyncAlarmReceiver extends BroadcastReceiver {
                 DaySyncAlarmService.startFocusTimer(context,
                     timer.optString("sessionId", ""),
                     timer.optString("occurrenceId", ""),
-                    timer.optString("label", "Focus session"));
+                    timer.optString("label", "Focus session"),
+                    timer.optLong("durationSeconds",
+                        DaySyncAlarmRingPolicy.DEFAULT_FOCUS_DURATION_SECONDS));
             } catch (RuntimeException error) {
                 android.util.Log.e("DaySyncAlarm", "Could not start Focus Timer completion service.", error);
             }
@@ -61,6 +63,9 @@ public class DaySyncAlarmReceiver extends BroadcastReceiver {
             .putExtra(DaySyncAlarmScheduler.EXTRA_TIME, time)
             .putExtra(DaySyncAlarmScheduler.EXTRA_DAILY, daily)
             .putExtra(DaySyncAlarmScheduler.EXTRA_SNOOZED, snoozed)
+            .putExtra(DaySyncAlarmScheduler.EXTRA_RING_DURATION_MS,
+                intent.getLongExtra(DaySyncAlarmScheduler.EXTRA_RING_DURATION_MS,
+                    DaySyncAlarmService.MAX_RING_DURATION_MS))
             .putExtra(DaySyncAlarmScheduler.EXTRA_OCCURRENCE_ID, occurrenceId);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(service);
