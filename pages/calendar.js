@@ -111,7 +111,7 @@ function renderDeleteIcon() {
    DETAIL MODAL
 ------------------------------------------------------- */
 
-function renderCalendarDetailModal(state) {
+export function renderCalendarDetailModal(state) {
   const detail = state.calendarDetail;
 
   if (!detail) {
@@ -325,6 +325,21 @@ function renderCalendarDetailModal(state) {
 
 
         <div class="calendar-detail-footer">
+
+          ${
+            isEvent
+              ? `
+                <button
+                  class="calendar-detail-edit"
+                  type="button"
+                  data-action="edit-calendar-event"
+                  data-event-id="${escapeHtml(item.id || item._id || '')}"
+                >
+                  Edit Event
+                </button>
+              `
+              : ''
+          }
 
           <button
             class="calendar-detail-delete"
@@ -835,28 +850,9 @@ export function renderCalendarPage(state) {
                         data-action="show-calendar-event"
                         data-event-id="${escapeHtml(eventId || '')}"
                       >
-
-                        <span class="calendar-entry-time">
-                          ${formatTime(event.startTime)}
-                        </span>
-
                         <span class="calendar-entry-copy">
                           <strong class="calendar-entry-title">${escapeHtml(event.title || 'Untitled event')}</strong>
-                          <small>${escapeHtml(event.location || event.category || event.description || 'Scheduled event')}</small>
                         </span>
-
-
-                        <button
-                          class="calendar-delete-btn"
-                          type="button"
-                          data-action="delete-calendar-event"
-                          data-event-id="${escapeHtml(eventId || '')}"
-                          aria-label="Delete event"
-                          title="Delete event"
-                        >
-                          ${renderDeleteIcon()}
-                        </button>
-
                       </div>
 
                     `;
@@ -914,32 +910,9 @@ export function renderCalendarPage(state) {
                         data-action="show-calendar-task"
                         data-task-id="${escapeHtml(taskId || '')}"
                       >
-
-                        <span class="calendar-entry-time task-status-label ${completed ? 'is-complete' : 'is-pending'}">
-                          ${escapeHtml(
-                            completed
-                              ? 'Completed'
-                              : (task.status || 'Pending')
-                          )}
-                        </span>
-
                         <span class="calendar-entry-copy">
                           <strong class="calendar-entry-title">${escapeHtml(task.title || 'Untitled task')}</strong>
-                          <small>${escapeHtml(task.category || task.priority || 'Task')}</small>
                         </span>
-
-
-                        <button
-                          class="calendar-delete-btn"
-                          type="button"
-                          data-action="delete-calendar-task"
-                          data-task-id="${escapeHtml(taskId || '')}"
-                          aria-label="Delete task"
-                          title="Delete task"
-                        >
-                          ${renderDeleteIcon()}
-                        </button>
-
                       </div>
 
                     `;

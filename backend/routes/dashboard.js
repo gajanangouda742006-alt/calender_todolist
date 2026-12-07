@@ -22,6 +22,7 @@ const {
 } = require('../models');
 
 const { answerWithLocalIntelligence } = require('../services/sahra-local-intelligence');
+const { requestOpenRouterReply } = require('../services/sahra-openrouter');
 
 const router = express.Router();
 
@@ -866,18 +867,85 @@ function parseAssistantTransaction(message, timeZone) {
   };
 }
 
+function hasOpenRouterKey() {
+  return Boolean(String(process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY || '').trim());
+}
+
+function isDaySyncFeatureQuestion(message) {
+  const asksHowTo = /\b(what is|what's|what are|how|where|why|which|explain|tell me|can|does|do i)\b/i.test(message);
+  const mentionsFeature = /\b(daysync|app|home|dashboard|calendar|events?|tasks?|goals?|achievements?|habits?|mood|expenses?|subscriptions?|alarms?|reminders?|focus timer|notepad|vault|progress|analytics|profile|settings|authentication|password recovery|backup|restore|offline|sync)\b/i.test(message);
+  const asksForRecords = /\b(my|mine|how many|count|list|show me|today|tomorrow|upcoming|overdue|completed|recorded|saved)\b/i.test(message);
+  const requestsAction = /\b(add|create|save|record|schedule|log|delete|remove|edit|update|complete|mark|finish)\b/i.test(message);
+  return asksHowTo && mentionsFeature && !asksForRecords && !requestsAction;
+}
+
+async function buildOpenRouterContext(userId) {
+  const user = await User.findById(userId).select('name preferences');
+  const timeZone = user?.preferences?.timeZone || 'Asia/Kolkata';
+  const today = toDateKey(new Date(), timeZone);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  const [tasks, events, goals, habits, habitLogs, moods, transactions, reminders, focusSessions] = await Promise.all([
+    Task.find({ userId, completed: { $ne: true } }).sort({ date: 1 }).limit(12).select('title date time priority status category').lean(),
+    Event.find({ userId, date: { $gte: today } }).sort({ date: 1, startTime: 1 }).limit(12).select('title date startTime endTime category location').lean(),
+    Goal.find({ userId }).sort({ updatedAt: -1 }).limit(10).select('title current target progress status').lean(),
+    Habit.find({ userId }).sort({ createdAt: -1 }).limit(10).select('name frequency goal progress').lean(),
+    HabitLog.find({ userId }).sort({ date: -1 }).limit(12).select('habitId date completed').lean(),
+    Mood.find({ userId }).sort({ date: -1, createdAt: -1 }).limit(5).select('date mood energy').lean(),
+    Transaction.find({ userId }).sort({ date: -1, createdAt: -1 }).limit(15).select('date type amount category').lean(),
+    Reminder.find({ userId, date: { $gte: today }, enabled: { $ne: false } }).sort({ date: 1, time: 1 }).limit(10).select('title date time').lean(),
+    FocusSession.find({ userId, startedAt: { $gte: thirtyDaysAgo } }).sort({ startedAt: -1 }).limit(15).select('plannedMinutes completed startedAt endedAt').lean(),
+  ]);
+
+  return {
+    accountName: user?.name || '',
+    date: today,
+    timeZone,
+    tasks,
+    upcomingEvents: events,
+    goals,
+    habits,
+    recentHabitCheckIns: habitLogs.map((entry) => ({ date: entry.date, completed: Boolean(entry.completed) })),
+    recentMoods: moods,
+    recentTransactions: transactions,
+    upcomingReminders: reminders,
+    recentFocusSessions: focusSessions.map((session) => ({
+      plannedMinutes: session.plannedMinutes,
+      completed: Boolean(session.completed),
+      startedAt: session.startedAt,
+      endedAt: session.endedAt,
+    })),
+  };
+}
+
+async function respondWithOpenRouter(userId, message, conversationHistory) {
+  const context = await buildOpenRouterContext(userId);
+  const reply = await requestOpenRouterReply({ message, conversationHistory, context });
+  if (!reply) return null;
+  return { action: 'respond', message: reply };
+}
+
 async function handleAssistantIntent(userId, message, requestId, weatherSnapshot = null, conversationHistory = []) {
   const lower = String(message).toLowerCase();
+  const openRouterEnabled = hasOpenRouterKey();
+  const greeting = /^(?:hi|hii|hiii|hello|hey|hey there|good morning|good evening|good afternoon)(?: sahra)?[!. ]*$/i.test(message);
 
-  if (/(^|\s)(hi|hii|hiii|hello|hey)(\s|$)/i.test(message) || /^(hey there|good morning|good evening|good afternoon)\b/i.test(lower)) {
+  if (openRouterEnabled && (
+    greeting ||
+    /^(?:how are you(?: today)?|what can you do|how can you help|help me|thanks|thank you|bye|goodbye)[!. ]*$/i.test(message) ||
+    isDaySyncFeatureQuestion(message)
+  )) {
+    return respondWithOpenRouter(userId, message, conversationHistory);
+  }
+
+  if (greeting) {
     return {
       action: 'respond',
       message: "Hi! I'm Sahra. I can help you manage tasks, events, and your progress.",
     };
   }
 
-  // Offline, account-scoped query intents. These answers use saved database records
-  // and do not require an external AI provider or API key.
+  // Keep account-scoped answers local and deterministic where possible.
   const todayKey = toDateKey(new Date(), 'Asia/Kolkata');
   const monthKey = todayKey.slice(0, 7);
 
@@ -886,8 +954,7 @@ async function handleAssistantIntent(userId, message, requestId, weatherSnapshot
   const localToday = toDateKey(new Date(), userTimeZone);
   const localMonth = localToday.slice(0, 7);
 
-  // Expanded local intelligence: query only this authenticated user's DaySync records.
-  // This runs on the DaySync server and never calls an external AI provider.
+  // Query only this authenticated user's DaySync records.
   const intelligenceResult = await answerWithLocalIntelligence({
     userId,
     message,
@@ -895,7 +962,10 @@ async function handleAssistantIntent(userId, message, requestId, weatherSnapshot
     conversationHistory,
     models: { Task, Event, Goal, GoalAchievement, Habit, HabitLog, Mood, Reminder, Note, Asset, Transaction, FocusSession },
   });
-  if (intelligenceResult) return intelligenceResult;
+  if (intelligenceResult) {
+    const isUnknownQuestion = String(intelligenceResult.message || '').startsWith('I don’t have reliable local information');
+    if (!openRouterEnabled || !isUnknownQuestion) return intelligenceResult;
+  }
 
   if (/\b(weather|temperature|forecast|rain|raining|hot|cold)\b/i.test(message) &&
       /\b(today|now|current|right now|outside|weather|forecast|rain|temperature)\b/i.test(message)) {
@@ -925,6 +995,7 @@ async function handleAssistantIntent(userId, message, requestId, weatherSnapshot
 
   if (/\b(what is|what's|tell me about|explain|how does|how do i use|where can i find)\b/i.test(message) &&
       /\b(daysync|app|tasks?|calendar|finance|expenses?|goals?|habits?|focus timer|mood|notes?|vault|reminders?|weather|settings|progress|statistics|stats)\b/i.test(message)) {
+    if (openRouterEnabled) return respondWithOpenRouter(userId, message, conversationHistory);
     return {
       action: 'appHelp',
       message: 'DaySync brings your daily planning into one place: Home for your overview; Tasks for to-dos and priorities; Calendar for events; Finance for recorded income, expenses and balance; Goals for targets and progress; Habits for recurring routines; Focus for timed work sessions; Mood for daily check-ins; Notes/Vault for saved information; Weather for live local conditions and forecasts; and Settings for preferences, account and device options. You can ask me questions about your saved records or ask me to create supported tasks, events, notes and income/expense entries. Some changes require your confirmation.',
@@ -1211,9 +1282,11 @@ async function handleAssistantIntent(userId, message, requestId, weatherSnapshot
     };
   }
 
+  if (openRouterEnabled) return respondWithOpenRouter(userId, message, conversationHistory);
+
   return {
     action: 'respond',
-    message: "I can answer questions that map to information stored in DaySync. Try asking for a daily, weekly or monthly summary, overdue tasks, goal progress, habit history, focus sessions, expenses, upcoming events, reminders or saved notes. I do not use an external AI API, and I will tell you when your saved data does not contain an answer.",
+    message: "I can answer questions that map to information stored in DaySync. Try asking for a daily, weekly or monthly summary, overdue tasks, goal progress, habit history, focus sessions, expenses, upcoming events, reminders or saved notes. I will tell you when your saved data does not contain an answer.",
   };
 }
 

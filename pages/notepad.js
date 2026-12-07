@@ -9,6 +9,7 @@ function escapeHtml(value = '') {
 
 export function getEntryModalTitle(draft = {}) {
   if (draft.type === 'asset' && draft.id) return 'Edit Notepad';
+  if (draft.type === 'event' && draft.id) return 'Edit Event';
   if (draft.type === 'task') return 'Add Task';
   if (draft.type === 'mood') return 'Add Mood';
   if (draft.type === 'note') return 'Add Note';

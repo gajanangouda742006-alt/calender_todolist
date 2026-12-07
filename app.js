@@ -1,5 +1,5 @@
 // frontend/app.js
-import { renderCalendarPage } from './pages/calendar.js';
+import { renderCalendarDetailModal, renderCalendarPage } from './pages/calendar.js';
 import { renderMoodPage } from './pages/mood.js';
 import { renderTasksPage } from './pages/tasks.js';
 import { renderHabitsPage } from './pages/habits.js';
@@ -835,6 +835,12 @@ function renderAlarmClockPage() {
   const alarms = Array.isArray(state.alarmItems) ? [...state.alarmItems].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 10) : [];
   const escAlarm = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const formatAlarm12 = (value) => { const [h,m] = String(value || '07:00').split(':').map(Number); return `${String((h % 12) || 12).padStart(2,'0')}:${String(m || 0).padStart(2,'0')} ${h >= 12 ? 'PM' : 'AM'}`; };
+  const renderPickerOptions = (picker, values, selected) => values.map((value) => {
+    const option = String(value);
+    const active = option === String(selected);
+    const label = picker === 'hour' ? option.padStart(2, '0') : option;
+    return `<button type="button" class="daysync-alarm-option${active ? ' is-selected' : ''}" data-action="alarm-picker-select" data-picker="${picker}" data-value="${option}" aria-pressed="${active}">${label}</button>`;
+  }).join('');
   return `
     <section class="screen daysync-alarm-screen" aria-label="Alarm Clock">
       <header class="daysync-alarm-header daysync-common-header">
@@ -846,10 +852,15 @@ function renderAlarmClockPage() {
         <form id="daysync-alarm-form" class="daysync-alarm-form">
           <fieldset class="daysync-alarm-time-picker">
             <legend>Alarm time</legend>
-            <label class="daysync-alarm-time-field daysync-alarm-hour-field"><span>HOUR</span><select name="hour12" aria-label="Alarm hour" required>${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${i===6?'selected':''}>${String(i+1).padStart(2,'0')}</option>`).join('')}</select></label>
+            <div class="daysync-alarm-time-field daysync-alarm-hour-field"><span>HOUR</span><button type="button" class="daysync-alarm-time-value" data-action="alarm-picker-toggle" data-picker="hour" aria-label="Alarm hour, 07" aria-expanded="false" aria-controls="daysync-alarm-picker-options">07</button><input type="hidden" name="hour12" value="7"></div>
             <span class="daysync-alarm-time-colon" aria-hidden="true">:</span>
-            <label class="daysync-alarm-time-field daysync-alarm-minute-field"><span>MINUTE</span><select name="minute" aria-label="Alarm minute" required>${Array.from({length:60},(_,i)=>`<option value="${String(i).padStart(2,'0')}">${String(i).padStart(2,'0')}</option>`).join('')}</select></label>
-            <label class="daysync-alarm-time-field daysync-alarm-period-field"><span>PERIOD</span><select name="ampm" aria-label="AM or PM"><option value="AM">AM</option><option value="PM">PM</option></select></label>
+            <div class="daysync-alarm-time-field daysync-alarm-minute-field"><span>MINUTE</span><button type="button" class="daysync-alarm-time-value" data-action="alarm-picker-toggle" data-picker="minute" aria-label="Alarm minute, 00" aria-expanded="false" aria-controls="daysync-alarm-picker-options">00</button><input type="hidden" name="minute" value="00"></div>
+            <div class="daysync-alarm-time-field daysync-alarm-period-field"><span>PERIOD</span><button type="button" class="daysync-alarm-time-value" data-action="alarm-picker-toggle" data-picker="ampm" aria-label="AM or PM, AM" aria-expanded="false" aria-controls="daysync-alarm-picker-options">AM</button><input type="hidden" name="ampm" value="AM"></div>
+            <div id="daysync-alarm-picker-options" class="daysync-alarm-picker-options" data-alarm-options hidden>
+              <div class="daysync-alarm-option-grid" data-alarm-option-list="hour" role="group" aria-label="Select hour" hidden>${renderPickerOptions('hour', Array.from({length:12}, (_, index) => index + 1), 7)}</div>
+              <div class="daysync-alarm-option-grid daysync-alarm-minute-options" data-alarm-option-list="minute" role="group" aria-label="Select minute" hidden>${renderPickerOptions('minute', Array.from({length:60}, (_, index) => String(index).padStart(2, '0')), '00')}</div>
+              <div class="daysync-alarm-option-grid daysync-alarm-period-options" data-alarm-option-list="ampm" role="group" aria-label="Select AM or PM" hidden>${renderPickerOptions('ampm', ['AM', 'PM'], 'AM')}</div>
+            </div>
           </fieldset>
           <label>Label<input name="label" type="text" maxlength="48" placeholder="Wake up" value="Wake up"></label>
           <label class="daysync-alarm-repeat"><input name="daily" type="checkbox"> Repeat every day</label>
@@ -1640,6 +1651,32 @@ function openEntryModal(type = 'event') {
   });
 }
 
+function openEventEditModal(event) {
+  const id = event?.id || event?._id;
+  if (!id) {
+    showToast('This event cannot be edited because it has no ID.');
+    return;
+  }
+
+  state.calendarDetail = null;
+  state.entryModalOpen = true;
+  state.entryDraft = {
+    type: 'event',
+    id,
+    title: event.title || event.name || '',
+    description: event.description || '',
+    date: event.date || state.selectedDate,
+    startTime: event.startTime || '09:00',
+    endTime: event.endTime || '10:00',
+    category: event.category || 'General',
+    location: event.location || '',
+    reminder: event.reminder || '',
+    repeat: event.repeat || 'none',
+    repeatUntil: event.repeatUntil || '',
+  };
+  renderLayout();
+}
+
 function setView(nextView) {
   // Prevent pushing duplicate consecutive views onto history
   if (state.view !== nextView) {
@@ -1929,7 +1966,7 @@ function renderEntryModal() {
             </label>
             <label class="entry-field">
               <span>Title</span>
-              <input type="text" data-entry-field="title" value="${(draft.title || '').replace(/"/g, '&quot;')}" placeholder="Enter title here" />
+              <input type="text" data-entry-field="title" value="${escapeAttribute(draft.title || '')}" placeholder="Enter title here" />
             </label>
             <div class="entry-inline-grid">
               <label class="entry-field">
@@ -1943,8 +1980,14 @@ function renderEntryModal() {
             </div>
             <label class="entry-field">
               <span>Category</span>
-              <input type="text" data-entry-field="category" value="${(draft.category || 'General').replace(/"/g, '&quot;')}" placeholder="General" />
+              <input type="text" data-entry-field="category" value="${escapeAttribute(draft.category || 'General')}" placeholder="General" />
             </label>
+            ${draft.id ? `
+              <label class="entry-field">
+                <span>Location</span>
+                <input type="text" data-entry-field="location" value="${escapeAttribute(draft.location || '')}" placeholder="Add a location" />
+              </label>
+            ` : ''}
             <label class="entry-field">
               <span>Repeat until (optional)</span>
               <input type="date" data-entry-field="repeatUntil" min="${draft.date || state.selectedDate}" value="${draft.repeatUntil || ''}" />
@@ -1962,7 +2005,7 @@ function renderEntryModal() {
             </label>
             <label class="entry-field">
               <span>Description</span>
-              <textarea rows="3" data-entry-field="description" placeholder="Add details">${(draft.description || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+              <textarea rows="3" data-entry-field="description" placeholder="Add details">${escapeHtml(draft.description || '')}</textarea>
             </label>
           ` : ''}
 
@@ -2025,7 +2068,7 @@ function renderEntryModal() {
 
         <div class="entry-form-actions">
           <button class="secondary-btn" type="button" data-action="close-entry-modal">Cancel</button>
-          <button class="primary-btn compact-btn" type="button" data-action="save-entry">${draft.type === 'task' ? 'Add Task' : 'Save'}</button>
+          <button class="primary-btn compact-btn" type="button" data-action="save-entry">${draft.type === 'event' && draft.id ? 'Update Event' : (draft.type === 'task' ? 'Add Task' : 'Save')}</button>
         </div>
       </div>
     </div>
@@ -2240,8 +2283,9 @@ function renderHomePage() {
         <section class="glass-card daily-program-card daily-events-panel">
           <div class="daily-program-card-header"><div class="daily-program-title"><span class="daily-program-icon">▦</span><div><h3>Today's Events</h3><p>${todaysEvents.length} scheduled</p></div></div><button class="daily-view-link" type="button" data-action="view-today-events">View all <span>↗</span></button></div>
           ${todaysEvents.length ? `<div class="daily-event-list">${todaysEvents.map((event) => {
-            const time = event.time ? String(event.time).slice(0,5) : '';
-            return `<article class="daily-event-row"><span class="daily-event-time">${time ? escapeHtml(time) : 'All day'}</span><span class="daily-event-marker" aria-hidden="true"></span><div class="daily-event-copy"><strong>${escapeHtml(event.title || event.name || 'Untitled event')}</strong><span>${escapeHtml(event.location || event.category || (event.description ? String(event.description).slice(0,80) : 'Scheduled today'))}</span></div><span class="daily-reminder-icon" title="${event.reminder ? 'Reminder set' : 'No reminder shown'}" aria-label="${event.reminder ? 'Reminder set' : 'No reminder shown'}">${event.reminder ? '🔔' : '◷'}</span></article>`;
+            const id = event.id || event._id || '';
+            const title = event.title || event.name || 'Untitled event';
+            return `<article class="daily-event-row"><button class="daily-event-title" type="button" data-action="show-dashboard-event" data-event-id="${escapeAttribute(id)}">${escapeHtml(title)}</button><button class="daily-event-edit" type="button" data-action="edit-dashboard-event" data-event-id="${escapeAttribute(id)}" aria-label="Edit ${escapeAttribute(title)}" title="Edit event">Edit</button></article>`;
           }).join('')}</div>` : `<div class="daily-empty-state"><span class="daily-empty-icon">▦</span><div><strong>No events for today</strong><p>Your saved events for today will appear here.</p></div><button type="button" class="daily-add-button" data-action="open-add-entry" data-type="event">+ Add Event</button></div>`}
         </section>
 
@@ -4230,7 +4274,7 @@ function renderLayout() {
   document.querySelectorAll('.daysync-alarm-ringing-backdrop[data-alarm-overlay-portal="true"]').forEach((node) => node.remove());
   document.body.classList.toggle('daysync-entry-modal-open', Boolean(state.entryModalOpen && state.entryDraft));
   document.querySelectorAll('.daysync-viewport-floating-action').forEach((node) => node.remove());
-  app.innerHTML = content + renderEntryModal() + renderProfileModal() + renderAlarmRingingOverlay();
+  app.innerHTML = content + (state.view === 'home' ? renderCalendarDetailModal(state) : '') + renderEntryModal() + renderProfileModal() + renderAlarmRingingOverlay();
 
   const alarmOverlay = app.querySelector('.daysync-alarm-ringing-backdrop');
   if (alarmOverlay) {
@@ -4661,6 +4705,31 @@ document.querySelectorAll('[data-action="show-calendar-event"]').forEach((row) =
 
 });
 
+document.querySelectorAll('[data-action="show-dashboard-event"]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const event = (state.data.events || []).find(
+      (item) => String(item.id || item._id) === String(button.dataset.eventId)
+    );
+    if (!event) return;
+    state.calendarDetail = { type: 'event', item: event };
+    renderLayout();
+  });
+});
+
+document.querySelectorAll('[data-action="edit-dashboard-event"], [data-action="edit-calendar-event"]').forEach((button) => {
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const itemId = button.dataset.eventId;
+    const calendarEvent = (state.data.events || []).find(
+      (item) => String(item.id || item._id) === String(itemId)
+    );
+    if (!calendarEvent) {
+      showToast('This event is no longer available.');
+      return;
+    }
+    openEventEditModal(calendarEvent);
+  });
+});
 
 
 document.querySelectorAll('[data-action="show-calendar-task"]').forEach((row) => {
@@ -5174,17 +5243,35 @@ document.addEventListener('input', (e) => {
           releaseSaveButton();
           return;
         }
-        await createResource('event', {
+        const eventPayload = {
           title,
           description: draft.description || '',
           date,
           startTime: draft.startTime || '09:00',
           endTime: draft.endTime || '10:00',
           category: draft.category || 'General',
+          location: draft.location || '',
           reminder: draft.reminder || '',
           repeat: draft.repeat || 'none',
           repeatUntil: draft.repeat === 'daily' ? (draft.repeatUntil || '') : '',
-        });
+        };
+        if (draft.id) {
+          const updated = await apiRequest(`/api/events/${encodeURIComponent(draft.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(eventPayload),
+          });
+          if (!updated?.event) throw new Error('The server did not return the updated event.');
+          const existingEvent = (state.data.events || []).find(
+            (item) => String(item.id || item._id) === String(draft.id)
+          );
+          if (existingEvent) Object.assign(existingEvent, updated.event);
+          else state.data.events = [updated.event, ...(state.data.events || [])];
+          state.calendarDetail = { type: 'event', item: updated.event };
+          void reconcileNativeNotifications().catch((error) => console.warn('Reminder reconciliation deferred:', error.message));
+        } else {
+          await createResource('event', eventPayload);
+        }
 
       // ==========================================
       // TASK
@@ -5332,7 +5419,7 @@ document.addEventListener('input', (e) => {
 
       // Show success message
       if (typeof showToast === 'function') {
-        showToast('Saved successfully!');
+        showToast(type === 'event' && draft.id ? 'Event updated successfully.' : 'Saved successfully!');
       } else {
         window.alert('Saved successfully!');
       }
@@ -7213,6 +7300,89 @@ async function daysyncScheduleAlarm(alarm) {
   }] });
   return true;
 }
+function closeAlarmPicker(form) {
+  const options = form?.querySelector('[data-alarm-options]');
+  if (!options) return;
+  options.hidden = true;
+  options.querySelectorAll('[data-alarm-option-list]').forEach((list) => { list.hidden = true; });
+  form.querySelectorAll('[data-action="alarm-picker-toggle"]').forEach((button) => {
+    button.setAttribute('aria-expanded', 'false');
+  });
+}
+document.addEventListener('click', (event) => {
+  const form = document.querySelector('#daysync-alarm-form');
+  if (!form) return;
+  const toggle = event.target.closest?.('[data-action="alarm-picker-toggle"]');
+  const option = event.target.closest?.('[data-action="alarm-picker-select"]');
+  const options = form.querySelector('[data-alarm-options]');
+
+  if (toggle && form.contains(toggle)) {
+    const picker = toggle.dataset.picker;
+    const isOpen = !options.hidden && options.dataset.openPicker === picker;
+    closeAlarmPicker(form);
+    if (!isOpen) {
+      options.hidden = false;
+      options.dataset.openPicker = picker;
+      const optionList = options.querySelector(`[data-alarm-option-list="${picker}"]`);
+      if (optionList) optionList.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      window.requestAnimationFrame(() => {
+        const panelBottom = options.getBoundingClientRect().bottom;
+        const navigation = document.querySelector('.bottom-nav');
+        const viewportHeight = window.visualViewport?.height || window.innerHeight;
+        const navigationTop = navigation?.getBoundingClientRect().top;
+        const safeBottom = navigationTop > 0 && navigationTop < viewportHeight
+          ? navigationTop - 12
+          : viewportHeight - 16;
+        if (panelBottom > safeBottom) {
+          const app = document.getElementById('app');
+          app?.scrollBy({ top: panelBottom - safeBottom, behavior: 'smooth' });
+        }
+      });
+    } else {
+      delete options.dataset.openPicker;
+    }
+    return;
+  }
+
+  if (option && form.contains(option)) {
+    const picker = option.dataset.picker;
+    const name = picker === 'ampm' ? 'ampm' : picker === 'hour' ? 'hour12' : 'minute';
+    const value = option.dataset.value;
+    const input = form.querySelector(`[name="${name}"]`);
+    const display = form.querySelector(`[data-action="alarm-picker-toggle"][data-picker="${picker}"]`);
+    if (!input || !display || !value) return;
+    input.value = value;
+    display.textContent = picker === 'hour' ? value.padStart(2, '0') : value;
+    display.setAttribute('aria-label', picker === 'ampm' ? `AM or PM, ${value}` : `Alarm ${picker}, ${display.textContent}`);
+    options.querySelectorAll(`[data-alarm-option-list="${picker}"] .daysync-alarm-option`).forEach((button) => {
+      const selected = button.dataset.value === value;
+      button.classList.toggle('is-selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    closeAlarmPicker(form);
+    delete options.dataset.openPicker;
+    display.focus({ preventScroll: true });
+    return;
+  }
+
+  if (!form.contains(event.target)) {
+    closeAlarmPicker(form);
+  } else if (options && !options.hidden && !options.contains(event.target)) {
+    closeAlarmPicker(form);
+    delete options.dataset.openPicker;
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const form = document.querySelector('#daysync-alarm-form');
+  const options = form?.querySelector('[data-alarm-options]');
+  if (form && options && !options.hidden) {
+    closeAlarmPicker(form);
+    delete options.dataset.openPicker;
+    form.querySelector('[data-action="alarm-picker-toggle"][aria-expanded="true"]')?.focus({ preventScroll: true });
+  }
+});
 document.addEventListener('submit', async (event) => {
   const form = event.target.closest?.('#daysync-alarm-form');
   if (!form) return;
