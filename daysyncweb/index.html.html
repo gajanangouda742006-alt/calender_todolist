@@ -1,0 +1,892 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080d1c">
+<meta name="description" content="Meet DaySync — your all-in-one productivity companion. Organize your calendar, tasks, goals, finances and daily routine in one place.">
+<title>DaySync — Organize Your Life Better</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg: #080d1c;
+  --surface: #111a30;
+  --surface2: #16223d;
+  --text: #f5f7ff;
+  --muted: #9ba9c6;
+  --purple: #8b70ff;
+  --blue: #51a6ff;
+  --border: rgba(255,255,255,.09);
+  --gradient: linear-gradient(110deg,#9a75ff,#4b9dff);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "DM Sans", sans-serif;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+a { color: inherit; text-decoration: none; }
+
+button { font: inherit; }
+
+.container {
+  width: min(1160px, 90%);
+  margin: auto;
+}
+
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(8,13,28,.86);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--border);
+}
+
+.nav-inner {
+  height: 76px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font: 800 25px Outfit, sans-serif;
+}
+
+.brand-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--gradient);
+  font-size: 23px;
+  box-shadow: 0 5px 25px #765bff55;
+}
+
+.nav-links {
+  display: flex;
+  gap: 29px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.nav-links a:hover { color: white; }
+
+.btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 23px;
+  border-radius: 12px;
+  font-weight: 700;
+  transition: .25s;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btn-primary {
+  color: white;
+  background: var(--gradient);
+  box-shadow: 0 8px 30px #795dff40;
+}
+
+.btn-primary:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 35px #795dff65;
+}
+
+.btn-outline {
+  border-color: var(--border);
+  background: #ffffff08;
+}
+
+.btn-outline:hover { background: #ffffff15; }
+
+.hero {
+  min-height: 690px;
+  display: grid;
+  grid-template-columns: 1.05fr .95fr;
+  align-items: center;
+  gap: 50px;
+  padding-top: 75px;
+  padding-bottom: 85px;
+  position: relative;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  width: 480px;
+  height: 480px;
+  background: #795dff;
+  opacity: .13;
+  filter: blur(130px);
+  border-radius: 50%;
+  top: 40px;
+  left: -180px;
+  pointer-events: none;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #c5b8ff;
+  background: #8b70ff19;
+  border: 1px solid #8b70ff45;
+  border-radius: 30px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  margin-bottom: 25px;
+}
+
+.hero h1 {
+  font: 800 clamp(46px,6vw,76px)/1.08 Outfit,sans-serif;
+  letter-spacing: -2.8px;
+  margin-bottom: 23px;
+}
+
+.gradient-text {
+  background: var(--gradient);
+  color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+.hero-description {
+  color: var(--muted);
+  font-size: 17px;
+  max-width: 510px;
+  line-height: 1.9;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 13px;
+  margin-top: 32px;
+}
+
+.hero-note {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 18px;
+}
+
+.hero-visual {
+  min-height: 440px;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+.glow {
+  position: absolute;
+  width: 310px;
+  height: 310px;
+  background: #6c55ff;
+  filter: blur(120px);
+  opacity: .3;
+}
+
+.phone {
+  width: 260px;
+  min-height: 460px;
+  padding: 13px;
+  border: 2px solid #ffffff35;
+  border-radius: 37px;
+  background: linear-gradient(145deg,#243354,#0c1428);
+  box-shadow: 0 35px 100px #0009,0 0 50px #8064ff30;
+  transform: rotate(-5deg);
+  position: relative;
+  z-index: 1;
+}
+
+.phone-screen {
+  height: 430px;
+  background: #0b1428;
+  border-radius: 26px;
+  padding: 20px 15px;
+  overflow: hidden;
+}
+
+.phone-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #aab8d8;
+  margin-bottom: 24px;
+}
+
+.phone-screen h3 {
+  font: 700 22px Outfit;
+  margin-bottom: 5px;
+}
+
+.phone-screen p {
+  font-size: 10px;
+  color: #94a4c5;
+}
+
+.phone-card {
+  background: #172644;
+  border: 1px solid #ffffff10;
+  padding: 13px;
+  border-radius: 12px;
+  margin-top: 13px;
+}
+
+.phone-card strong {
+  font-size: 12px;
+  display: block;
+}
+
+.phone-card small {
+  color: #9eadd0;
+  font-size: 10px;
+}
+
+.progress {
+  height: 6px;
+  background: #344565;
+  border-radius: 10px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  width: 72%;
+  background: var(--gradient);
+  border-radius: 10px;
+}
+
+.float-card {
+  position: absolute;
+  z-index: 2;
+  background: #192641;
+  border: 1px solid #ffffff19;
+  box-shadow: 0 15px 45px #0007;
+  padding: 15px 18px;
+  border-radius: 15px;
+  font-size: 13px;
+}
+
+.float-card strong { display: block; }
+.float-card small { color: var(--muted); }
+
+.float-one { top: 85px; right: -5px; }
+.float-two { bottom: 70px; left: -5px; }
+
+.section { padding: 95px 0; }
+
+.section-heading {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 50px;
+}
+
+.section-heading .eyebrow { margin-bottom: 16px; }
+
+.section-heading h2 {
+  font: 700 clamp(32px,4vw,45px)/1.2 Outfit;
+  letter-spacing: -1px;
+  margin-bottom: 15px;
+}
+
+.section-heading p {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 18px;
+}
+
+.feature {
+  padding: 27px;
+  background: linear-gradient(145deg,#172440,#101a30);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  transition: .3s;
+}
+
+.feature:hover {
+  transform: translateY(-6px);
+  border-color: #927aff75;
+  box-shadow: 0 15px 45px #0004;
+}
+
+.feature-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #8b70ff1b;
+  font-size: 24px;
+  margin-bottom: 19px;
+}
+
+.feature h3 {
+  font: 600 19px Outfit;
+  margin-bottom: 9px;
+}
+
+.feature p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.ai-section {
+  background: linear-gradient(120deg,#171a3a,#111a32);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 60px;
+}
+
+.ai-visual {
+  padding: 27px;
+  background: #101a30;
+  border: 1px solid #ffffff15;
+  border-radius: 22px;
+  box-shadow: 0 25px 65px #0005;
+}
+
+.chat {
+  background: #1a2845;
+  padding: 16px;
+  border-radius: 14px;
+  margin-top: 15px;
+  font-size: 13px;
+}
+
+.chat.user {
+  background: linear-gradient(110deg,#614fbc,#3869ad);
+  margin-left: 45px;
+}
+
+.chat small {
+  display: block;
+  color: #bdc8e2;
+  margin-bottom: 5px;
+}
+
+.ai-copy h2 {
+  font: 700 43px/1.15 Outfit;
+  margin: 18px 0;
+}
+
+.ai-copy p {
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+
+.check-list {
+  list-style: none;
+  display: grid;
+  gap: 13px;
+  margin-top: 24px;
+  color: #d9e2f7;
+  font-size: 14px;
+}
+
+.check-list li::before {
+  content: "✓";
+  color: #8f83ff;
+  font-weight: bold;
+  margin-right: 10px;
+}
+
+.benefits {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 20px;
+}
+
+.benefit {
+  text-align: center;
+  padding: 30px 20px;
+}
+
+.benefit-icon { font-size: 34px; margin-bottom: 15px; }
+.benefit h3 { font: 600 19px Outfit; margin-bottom: 8px; }
+.benefit p { color: var(--muted); font-size: 13px; }
+
+.download-section {
+  padding: 90px 20px;
+  text-align: center;
+}
+
+.download-box {
+  max-width: 900px;
+  margin: auto;
+  padding: 65px 30px;
+  background:
+    radial-gradient(ellipse at top,#7355d966,transparent 65%),
+    linear-gradient(140deg,#182342,#11192d);
+  border: 1px solid #ffffff18;
+  border-radius: 25px;
+}
+
+.download-box h2 {
+  font: 700 clamp(33px,4vw,48px) Outfit;
+  margin-bottom: 14px;
+}
+
+.download-box p {
+  color: var(--muted);
+  margin-bottom: 27px;
+}
+
+.download-box .btn { margin: 5px; }
+
+.faq {
+  max-width: 760px;
+  margin: auto;
+}
+
+details {
+  background: #121d34;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 19px 21px;
+  margin-bottom: 12px;
+}
+
+summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+details p {
+  color: var(--muted);
+  font-size: 14px;
+  padding-top: 13px;
+}
+
+footer {
+  border-top: 1px solid var(--border);
+  padding: 35px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.footer-links { display: flex; gap: 20px; }
+.footer-links a:hover { color: white; }
+
+@media(max-width:850px) {
+  .hero { grid-template-columns: 1fr; text-align: center; }
+  .hero-description { margin: auto; }
+  .hero-actions { justify-content: center; }
+  .hero-visual { margin-top: 25px; }
+  .float-one { right: 5%; }
+  .float-two { left: 5%; }
+  .features-grid { grid-template-columns: repeat(2,1fr); }
+  .ai-grid { grid-template-columns: 1fr; }
+  .ai-copy { text-align: center; }
+  .check-list { text-align: left; max-width: 380px; margin: 25px auto; }
+}
+
+@media(max-width:560px) {
+  .nav-inner { height: 65px; }
+  .nav-links a:not(.btn) { display: none; }
+  .nav-links { gap: 0; }
+  .brand { font-size: 21px; }
+  .hero { padding-top: 65px; }
+  .hero h1 { letter-spacing: -1.5px; }
+  .hero-description { font-size: 15px; }
+  .hero-actions { flex-direction: column; }
+  .hero-actions .btn { width: 100%; }
+  .hero-visual { min-height: 440px; }
+  .phone { transform: scale(.88) rotate(-4deg); }
+  .float-card { font-size: 11px; padding: 11px; }
+  .features-grid { grid-template-columns: 1fr; }
+  .section { padding: 70px 0; }
+  .benefits { grid-template-columns: 1fr; }
+  .download-box { padding: 45px 20px; }
+  .footer-inner { justify-content: center; text-align: center; }
+}
+</style>
+</head>
+
+<body>
+
+<nav>
+  <div class="container nav-inner">
+    <a href="#" class="brand">
+      <span class="brand-icon">📅</span>
+      DaySync
+    </a>
+
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#assistant">Sahra AI</a>
+      <a href="#about">About</a>
+      <a href="#download" class="btn btn-primary">Download App ↓</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+
+<section class="container hero">
+  <div>
+    <div class="eyebrow">✦ YOUR PERSONAL PRODUCTIVITY COMPANION</div>
+
+    <h1>
+      Make Every Day<br>
+      <span class="gradient-text">Count.</span>
+    </h1>
+
+    <p class="hero-description">
+      Bring your schedule, tasks, goals, and finances
+      together in one place. DaySync helps you organize your
+      life, stay focused and make progress every day.
+    </p>
+
+    <div class="hero-actions">
+      <a class="btn btn-primary"
+         href="https://github.com/gajanangouda742006-alt/DaySync-Downloads/releases/latest">
+         ⬇ Download for Android
+      </a>
+
+      <a class="btn btn-outline" href="#features">
+        Explore Features →
+      </a>
+    </div>
+
+    <p class="hero-note">Free Android download · Your day, organized in one place.</p>
+  </div>
+
+  <div class="hero-visual">
+    <div class="glow"></div>
+
+    <div class="phone">
+      <div class="phone-screen">
+        <div class="phone-top">
+          <span>9:41</span>
+          <span>● ● ●</span>
+        </div>
+
+        <p>WELCOME BACK</p>
+        <h3>Your DaySync</h3>
+        <p>Make today productive ✨</p>
+
+        <div class="phone-card">
+          <strong>📅 Today's Schedule</strong>
+          <small>Plan your day with clarity</small>
+        </div>
+
+        <div class="phone-card">
+          <strong>✅ Daily Tasks</strong>
+          <small>Keep moving forward</small>
+          <div class="progress"><span></span></div>
+        </div>
+
+        <div class="phone-card">
+          <strong>🎯 Your Goals</strong>
+          <small>Small steps. Big progress.</small>
+        </div>
+
+        <div class="phone-card">
+          <strong>🤖 Ask Sahra</strong>
+          <small>Your AI productivity assistant</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="float-card float-one">
+      ✨ Stay organized
+      <small>One day at a time</small>
+    </div>
+
+    <div class="float-card float-two">
+      🎯 Keep progressing
+      <small>Your goals matter</small>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="container">
+    <div class="section-heading">
+      <div class="eyebrow">✦ EVERYTHING IN ONE PLACE</div>
+      <h2>Powerful Features.<br><span class="gradient-text">Simpler Everyday Life.</span></h2>
+      <p>Everything you need to plan, organize, track and improve your daily routine.</p>
+    </div>
+
+    <div class="features-grid">
+
+      <article class="feature">
+        <div class="feature-icon">📅</div>
+        <h3>Smart Calendar</h3>
+        <p>Manage events, organize your schedule and keep track of important dates and activities.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">✅</div>
+        <h3>Task Management</h3>
+        <p>Create tasks, manage priorities and keep your daily responsibilities organized.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">🤖</div>
+        <h3>Sahra AI Assistant</h3>
+        <p>Interact with your AI assistant for productivity guidance, app information and supported planning actions.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">🎯</div>
+        <h3>Goals & Achievements</h3>
+        <p>Set meaningful goals, monitor progress and celebrate your achievements.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">🌱</div>
+        <h3> Mood</h3>
+        <p>Track daily record of your mood to understand your routines over time.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">💰</div>
+        <h3>Expense Tracker</h3>
+        <p>Record transactions, manage expenses and review your financial activity.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">⏰</div>
+        <h3>Alarm & Reminders</h3>
+        <p>Stay on schedule with alarms and reminders for important activities.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">⏳</div>
+        <h3>Focus Timer</h3>
+        <p>Give your attention to what matters and structure your focused work sessions.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">📊</div>
+        <h3>Progress & Insights</h3>
+        <p>Review your activity, statistics and progress to understand how your days are going.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">📝</div>
+        <h3>Notes & Notepad</h3>
+        <p>Keep your ideas, personal notes and important information organized.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">🔔</div>
+        <h3>Notifications</h3>
+        <p>Receive reminders and notifications to help you stay aware of your schedule.</p>
+      </article>
+
+      <article class="feature">
+        <div class="feature-icon">🔄</div>
+        <h3>Backup & Sync</h3>
+        <p>Use supported backup, restore and synchronization features to manage your data.</p>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<section class="section ai-section" id="assistant">
+  <div class="container ai-grid">
+
+    <div class="ai-visual">
+      <div class="eyebrow">✦ MEET YOUR AI COMPANION</div>
+      <h3 style="font:700 25px Outfit">Sahra AI 🤖</h3>
+      <p style="color:#9ba9c6;font-size:13px">Your productivity companion inside DaySync.</p>
+
+      <div class="chat">
+        <small>YOU</small>
+        Help me organize my day.
+      </div>
+
+      <div class="chat user">
+        <small>SAHRA AI</small>
+        Let's organize your priorities and make a plan for your day!
+      </div>
+
+      <div class="chat">
+        <small>YOU</small>
+        What can I do next?
+      </div>
+
+      <div class="chat user">
+        <small>SAHRA AI</small>
+        Review your upcoming tasks and choose the most important one to start with.
+      </div>
+    </div>
+
+    <div class="ai-copy">
+      <div class="eyebrow">✦ SMARTER DAILY PLANNING</div>
+      <h2>Meet <span class="gradient-text">Sahra AI.</span></h2>
+      <p>
+        A conversational assistant built into DaySync to make
+        your productivity experience more helpful and interactive.
+      </p>
+
+      <ul class="check-list">
+        <li>Ask questions about DaySync features.</li>
+        <li>Get help organizing your daily routine.</li>
+        <li>Get productivity suggestions.</li>
+        <li>Use supported assistant actions.</li>
+      </ul>
+    </div>
+
+  </div>
+</section>
+
+<section class="section" id="about">
+  <div class="container">
+    <div class="section-heading">
+      <div class="eyebrow">✦ WHY DAYSync</div>
+      <h2>Less Chaos.<br><span class="gradient-text">More Progress.</span></h2>
+      <p>A practical space to bring your everyday productivity tools together.</p>
+    </div>
+
+    <div class="benefits">
+      <div class="benefit">
+        <div class="benefit-icon">🧠</div>
+        <h3>Stay Organized</h3>
+        <p>Bring your everyday plans and responsibilities together.</p>
+      </div>
+
+      <div class="benefit">
+        <div class="benefit-icon">⚡</div>
+        <h3>Stay Focused</h3>
+        <p>Use tasks, timers and reminders to keep moving forward.</p>
+      </div>
+
+      <div class="benefit">
+        <div class="benefit-icon">📈</div>
+        <h3>Track Progress</h3>
+        <p>Build better routines and monitor your personal progress.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="download-section" id="download">
+  <div class="download-box">
+    <div class="eyebrow">✦ START YOUR PRODUCTIVITY JOURNEY</div>
+    <h2>Your Day. Your Goals.<br><span class="gradient-text">Your DaySync.</span></h2>
+    <p>Download DaySync for Android and bring more organization into your everyday life.</p>
+
+    <a class="btn btn-primary"
+       href="https://github.com/gajanangouda742006-alt/DaySync-Downloads/releases/latest">
+       ⬇ Download DaySync APK
+    </a>
+
+    <p style="font-size:12px;margin-top:18px;margin-bottom:0">
+      Android APK · Free download · GitHub Releases
+    </p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-heading">
+      <div class="eyebrow">✦ QUICK ANSWERS</div>
+      <h2>Frequently Asked <span class="gradient-text">Questions</span></h2>
+    </div>
+
+    <div class="faq">
+
+      <details>
+        <summary>What is DaySync?</summary>
+        <p>DaySync is a personal productivity application that brings calendar events, tasks, goals, finance tracking, notes, reminders and other daily planning tools together.</p>
+      </details>
+
+      <details>
+        <summary>Is DaySync free to download?</summary>
+        <p>The Android APK is currently offered as a free download through the official GitHub Releases page.</p>
+      </details>
+
+      <details>
+        <summary>How do I install DaySync?</summary>
+        <p>Download the APK on your Android device. Open the downloaded file and, if prompted, allow installation from that source. Then follow the Android installation instructions.</p>
+      </details>
+
+      <details>
+        <summary>Is DaySync available for iPhone?</summary>
+        <p>This download page provides the Android APK. An APK cannot be installed on an iPhone.</p>
+      </details>
+
+      <details>
+        <summary>Where can I find DaySync updates?</summary>
+        <p>Visit the official GitHub Releases page to check for published Android versions and updates.</p>
+      </details>
+
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="container footer-inner">
+    <div>
+      <a href="#" class="brand">
+        <span class="brand-icon">📅</span>
+        DaySync
+      </a>
+      <p style="margin-top:10px">Organize Your Life Better.</p>
+      <p style="margin-top:8px">© 2026 DaySync. All rights reserved.</p>
+    </div>
+
+    <div class="footer-links">
+      <a href="#features">Features</a>
+      <a href="#assistant">Sahra AI</a>
+      <a href="https://github.com/gajanangouda742006-alt/DaySync-Downloads/releases/latest" target="_blank" rel="noopener noreferrer">Downloads</a>
+      <a href="https://calender-todolist.onrender.com" target="_blank" rel="noopener noreferrer">Live App</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
