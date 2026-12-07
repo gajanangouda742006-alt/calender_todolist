@@ -50,6 +50,10 @@ app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use(express.static(path.join(__dirname, 'frontend')));
 app.use(express.static(__dirname));
 
+app.get('/download.html', (req, res) => {
+  res.redirect(302, 'https://daysyncapp.netlify.app');
+});
+
 app.get('/login', (req, res) => {
   res.sendFile(path.join(__dirname, 'frontend', 'login.html'));
 });
